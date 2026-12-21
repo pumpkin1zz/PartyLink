@@ -1,0 +1,13 @@
+{
+  "itemGroup.rps": "Example Mod Tab",
+  "block.rps.example_block": "Example Block",
+  "item.rps.example_item": "Example Item",
+
+  "rps.configuration.title": "PartyLink Configs",
+  "rps.configuration.section.rps.common.toml": "PartyLink Configs",
+  "rps.configuration.section.rps.common.toml.title": "PartyLink Configs",
+  "rps.configuration.items": "Item List",
+  "rps.configuration.logDirtBlock": "Log Dirt Block",
+  "rps.configuration.magicNumberIntroduction": "Magic Number Text",
+  "rps.configuration.magicNumber": "Magic Number"
+}
