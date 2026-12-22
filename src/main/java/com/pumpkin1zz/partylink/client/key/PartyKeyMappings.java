@@ -1,6 +1,7 @@
 package com.pumpkin1zz.partylink.client.key;
 
 import com.pumpkin1zz.partylink.client.screen.PartyManageScreen;
+import com.pumpkin1zz.partylink.client.screen.PartyRuleToggle;
 import com.pumpkin1zz.partylink.client.state.ClientPartyCache;
 
 import net.minecraft.client.KeyMapping;
@@ -9,10 +10,12 @@ import net.neoforged.neoforge.client.event.ClientTickEvent;
 
 import org.lwjgl.glfw.GLFW;
 
+import java.util.List;
+
 /**
  * 在原版处理社交快捷键之前消费按键，只在玩家已进世界且没有打开其他界面时生效。
  */
-public record PartyKeyMappings(ClientPartyCache cache) {
+public record PartyKeyMappings(ClientPartyCache cache, List<PartyRuleToggle> rules) {
     public static final KeyMapping OPEN =
             new KeyMapping("key.rps.manage", GLFW.GLFW_KEY_P, "key.categories.multiplayer");
 
@@ -26,7 +29,7 @@ public record PartyKeyMappings(ClientPartyCache cache) {
             if (OPEN.same(mc.options.keySocialInteractions)) {
                 mc.options.keySocialInteractions.consumeClick();
             }
-            mc.setScreen(new PartyManageScreen(cache));
+            mc.setScreen(new PartyManageScreen(cache, rules));
         }
     }
 }

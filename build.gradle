@@ -70,6 +70,7 @@ neoForge {
             client()
             if (verifyParty) {
                 gameDirectory = file('build/party-client')
+                programArguments.addAll '--mixin.config', 'rps.clienttest.mixins.json'
                 programArguments.addAll '--width', '1100', '--height', '680'
                 systemProperty 'rps.clientTest', 'persistence'
                 systemProperty 'rps.screenshots', file('run/screenshots/verify').absolutePath

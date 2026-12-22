@@ -1,5 +1,6 @@
 package com.pumpkin1zz.partylink.client.screen;
 
+import com.mojang.authlib.GameProfile;
 import com.mojang.logging.LogUtils;
 import com.pumpkin1zz.partylink.api.PartyApi;
 import com.pumpkin1zz.partylink.api.event.PartyEvents;
@@ -8,23 +9,46 @@ import com.pumpkin1zz.partylink.api.view.PartyView;
 import com.pumpkin1zz.partylink.client.hud.PartyListHudLayer;
 import com.pumpkin1zz.partylink.client.key.PartyKeyMappings;
 import com.pumpkin1zz.partylink.client.state.ClientPartyCache;
+import com.pumpkin1zz.partylink.clienttest.FreeCursor;
 import com.pumpkin1zz.partylink.config.ClientConfig;
 import com.pumpkin1zz.partylink.config.ServerConfig;
+import com.pumpkin1zz.partylink.core.PartyFailure;
+import com.pumpkin1zz.partylink.core.model.*;
+import com.pumpkin1zz.partylink.feature.friendlyfire.FriendlyFireRules;
+import com.pumpkin1zz.partylink.feature.marker.*;
+import com.pumpkin1zz.partylink.network.dto.TelemetryDto;
 import com.pumpkin1zz.partylink.server.storage.PartySavedData;
 
+import net.minecraft.Util;
 import net.minecraft.client.*;
 import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.screens.DeathScreen;
 import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.animal.Wolf;
+import net.minecraft.world.entity.projectile.Arrow;
+import net.minecraft.world.entity.projectile.ThrownPotion;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.EntityHitResult;
 import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.client.event.*;
 import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.common.util.FakePlayer;
+import net.neoforged.neoforge.event.server.ServerStartingEvent;
+
+import org.lwjgl.glfw.GLFW;
+import net.neoforged.neoforge.network.PacketDistributor;
 
 import java.io.*;
 import java.nio.file.*;
@@ -44,7 +68,95 @@ public final class PartyClientTest {
     private long since = started;
     private int stable;
     private boolean busy;
-    private boolean info;
+    private boolean info, queried;
+    private final UUID partner = UUID.randomUUID();
+    private boolean seeded;
+    private Wolf wolf;
+    private PartyManageScreen management;
+
+    /**
+     * 只在隔离副本首次启动时预置旧版双人队。重进必须交给正式存档还原。
+     */
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public void seed(ServerStartingEvent e) {
+        if (seeded) {
+            return;
+        }
+        seeded = true;
+        var server = e.getServer();
+        var profile = server.getSingleplayerProfile();
+        var id = profile.getId();
+        var data =
+                server.overworld()
+                        .getDataStorage()
+                        .computeIfAbsent(PartySavedData.FACTORY, "rps_parties");
+        data.replace(
+                List.of(
+                        new PartySnapshot(
+                                new PartyId(UUID.randomUUID()),
+                                id,
+                                List.of(
+                                        new PartyMemberRecord(id, profile.getName(), 0),
+                                        new PartyMemberRecord(partner, "Partner", 1)))));
+    }
+
+    private void onServer(java.util.function.Consumer<ServerPlayer> action) {
+        var server = mc.getSingleplayerServer();
+        var id = mc.player.getUUID();
+        server.submit(() -> action.accept(server.getPlayerList().getPlayer(id)))
+                .orTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
+                .join();
+    }
+
+    /**
+     * 同一只狼在前后两次攻击间只改变队内规则，排除无敌帧与虚弱造成的假阳性。
+     */
+    private void protectedCombat(ServerPlayer dev) {
+        var level = dev.serverLevel();
+        var rules = FriendlyFireRules.open(dev.server);
+        var other = new FakePlayer(level, new GameProfile(partner, "Partner"));
+        check(rules.setFriendlyFire(other, true).failure() == PartyFailure.NOT_LEADER, "非队长越权");
+        check(!rules.allowed(before.partyId().value()), "旧队应默认保护");
+        wolf = new Wolf(EntityType.WOLF, level);
+        wolf.setOwnerUUID(partner);
+        wolf.setTame(true, true);
+        wolf.setNoAi(true);
+        wolf.moveTo(dev.getX() + 1, dev.getY(), dev.getZ());
+        check(level.addFreshEntity(wolf), "生成驯服狼失败");
+        float health = wolf.getHealth();
+        dev.attack(wolf);
+        check(wolf.getHealth() == health, "队友宠物受到近战伤害");
+        var arrow =
+                new Arrow(level, dev, Items.ARROW.getDefaultInstance(), null) {
+                    void hit() {
+                        setDeltaMovement(1, 0, 0);
+                        onHitEntity(new EntityHitResult(wolf));
+                    }
+                };
+        arrow.hit();
+        arrow.discard();
+        check(wolf.getHealth() == health, "队友宠物受到箭伤");
+        wolf.setTarget(other);
+        check(wolf.getTarget() == other, "原目标未设置");
+        wolf.setTarget(dev);
+        check(wolf.getTarget() == null, "宠物索敌未清空");
+        var potion = new ThrownPotion(level, dev);
+        wolf.hurt(level.damageSources().indirectMagic(potion, dev), 4);
+        potion.discard();
+        check(wolf.getHealth() < health, "错误拦截喷溅药水");
+        wolf.setHealth(health);
+        wolf.invulnerableTime = 0;
+    }
+
+    private void verifyRule(boolean allowed) {
+        onServer(
+                dev ->
+                        check(
+                                FriendlyFireRules.open(dev.server).allowed(before.partyId().value())
+                                        == allowed,
+                                "队内友伤规则不匹配"));
+    }
+
     private volatile boolean extensions, created, disbanded;
     private PartyView before;
     private Minecraft mc;
@@ -142,7 +254,7 @@ public final class PartyClientTest {
                     command("weather clear");
                     command("effect clear @s");
                     command("effect give @s speed 300");
-                    command("effect give @s weakness 55");
+
                     command("effect give @s absorption 240 1");
                 });
         step(
@@ -155,16 +267,16 @@ public final class PartyClientTest {
                     KeyMapping.click(PartyKeyMappings.OPEN.getKey());
                 });
         step(
-                "单人隐藏",
+                "双人队过滤",
                 () -> mc.screen instanceof PartyManageScreen,
                 () -> {
                     cache = screenCache();
                     checkProjection();
                     var layer = new PartyListHudLayer(cache);
                     check(
-                            layer.rows(ClientConfig.showSelf.get(), true, true).isEmpty(),
+                            layer.rows(ClientConfig.showSelf.get(), true, false).isEmpty(),
                             "默认单人 HUD 应无可见行");
-                    check(layer.rows(true, true, true).size() == 1, "管理页必须保留自己");
+                    check(layer.rows(true, true, true).size() == 2, "管理页必须保留自己");
                     check(cache.rows().get(mc.player.getUUID()).data().armor() == 15, "铁甲遥测错误");
                     click("rps.layout");
                     check(mc.screen instanceof HudLayoutScreen, "管理页布局未打开");
@@ -183,7 +295,6 @@ public final class PartyClientTest {
                 "界面配置",
                 () -> mc.screen instanceof PartyConfigScreen,
                 () -> {
-                    shot("01_config_hud_tab");
                     click("rps.configuration.off");
                     scroll(-1);
                     check(button("rps.configuration.open").active, "世界内布局不可用");
@@ -192,7 +303,7 @@ public final class PartyClientTest {
                     click("rps.configuration.open");
                 });
         step(
-                "切换五人示例",
+                "切换六人示例",
                 () -> mc.screen instanceof HudLayoutScreen,
                 () -> {
                     click("rps.preview");
@@ -210,7 +321,7 @@ public final class PartyClientTest {
                 "完整预览",
                 () -> mc.screen instanceof HudLayoutScreen,
                 () -> {
-                    shot("02_hud_effects_tiers");
+                    shot("02_hud_all_states_preview");
                     mc.screen.mouseReleased(58, 50, 0);
                     click("rps.save");
                 });
@@ -223,6 +334,17 @@ public final class PartyClientTest {
                             "提前写入配置");
                     scroll(1);
                     click("rps.configuration.on", 4);
+                    scroll(-1);
+                    click("rps.configuration.open");
+                    click("rps.preview");
+                });
+        step(
+                "无头像六人预览",
+                () -> mc.screen instanceof HudLayoutScreen,
+                () -> {
+                    shot("03_hud_no_avatar_states");
+                    click("gui.cancel");
+                    scroll(1);
                     click("rps.configuration.on", 3);
                     click("rps.configuration.effectMode.all");
                     scroll(-1);
@@ -233,7 +355,6 @@ public final class PartyClientTest {
                 "隐藏离线成员与头像",
                 () -> mc.screen instanceof HudLayoutScreen,
                 () -> {
-                    shot("03_hud_toggles_off");
                     click("gui.cancel");
                     scroll(1);
                     click("rps.configuration.off");
@@ -248,15 +369,124 @@ public final class PartyClientTest {
                 "规则保存",
                 () -> mc.screen instanceof PartyConfigScreen,
                 () -> {
+                    click("rps.configuration.forbid");
+                    click("rps.configuration.allow");
                     click("rps.save");
                     check(
                             ServerConfig.maxMembers.get() == 9 && ClientConfig.showSelf.get(),
                             "两页保存失败");
                 });
         step(
-                "退出",
+                "禁止友伤与药水豁免",
                 () -> mc.screen instanceof PartyManageScreen,
                 () -> {
+                    onServer(this::protectedCombat);
+                    click("rps.friendlyfire.off");
+                });
+        step(
+                "允许友伤",
+                () -> buttons("rps.friendlyfire.on").findAny().isPresent(),
+                () -> {
+                    check(cache.feedbackColor() == 0, "切换成功后不应显示底部反馈");
+                    verifyRule(true);
+                    check(button("rps.friendlyfire.on").active, "队长按钮未刷新");
+                    onServer(
+                            dev -> {
+                                try {
+                                    float health = wolf.getHealth();
+                                    dev.attack(wolf);
+                                    check(wolf.getHealth() < health, "允许友伤后狼未掉血");
+                                } finally {
+                                    wolf.discard();
+                                    wolf = null;
+                                }
+                            });
+                    management = (PartyManageScreen) mc.screen;
+                    management.onClose();
+                    command("gamerule doImmediateRespawn false");
+                    command("gamerule naturalRegeneration false");
+                    command("gamerule keepInventory true");
+                    command("effect clear @s");
+                    command("gamemode survival @s");
+                });
+        // 原版服务端在出生后的前 60 刻免疫普通伤害，等待生存模式和玩家状态同步。
+        step(
+                "生存模式受伤",
+                () ->
+                        playing()
+                                && !mc.player.getAbilities().invulnerable
+                                && mc.player.tickCount > 60
+                                && mc.player.getAbsorptionAmount() == 0,
+                () -> {
+                    command("damage @s 16 minecraft:magic");
+                });
+        step(
+                "危急遥测",
+                () -> playing() && vitals().hp() == 4 && vitals().max() == 20 && vitals().alive(),
+                () -> {
+                    check(ClientConfig.showSelf.get(), "真实 HUD 未显示自己");
+                    mc.gui.getChat().clearMessages(false);
+                });
+        step(
+                "真实危急亮槽",
+                () -> playing() && Util.getMillis() % 850 < 300,
+                () -> {
+                    check(vitals().hp() == 4 && vitals().alive(), "血量未保持危急状态");
+                    shot("01_hud_critical_live");
+                    command("kill @s");
+                });
+        step(
+                "真实死亡遥测",
+                () -> mc.screen instanceof DeathScreen && !vitals().alive(),
+                () -> {
+                    check(mc.player.isDeadOrDying() && vitals().hp() == 0, "死亡投影不一致");
+                    mc.setScreen(management);
+                });
+        step(
+                "等待复活与离线同框",
+                () -> mc.screen == management,
+                () -> {
+                    check(
+                            !vitals().alive() && cache.party().orElseThrow().members().size() == 2,
+                            "缺少阵亡与离线成员");
+                    shot("04_manage_and_respawn");
+                    mc.setScreen(null);
+                    mc.player.respawn();
+                });
+        step(
+                "真实重生恢复",
+                () -> playing() && vitals().alive() && vitals().hp() == vitals().max(),
+                () -> {
+                    check(mc.player.getHealth() == mc.player.getMaxHealth(), "重生后未满血");
+                    mc.gui.getChat().clearMessages(false);
+                });
+        step(
+                "恢复后 HUD",
+                this::playing,
+                () -> {
+                    shot("05_respawn_recovered");
+                    command("difficulty normal");
+                    command("time set noon");
+                    command("weather clear");
+                    command("gamemode creative");
+                    command("gamerule doMobSpawning false");
+                });
+        markerSteps();
+        step(
+                "清理标记场景",
+                this::playing,
+                () -> {
+                    onServer(dev -> monsters.forEach(Mob::discard));
+                    mc.setScreen(management);
+                    command("party kick Partner");
+                });
+        step(
+                "退出",
+                () ->
+                        mc.screen instanceof PartyManageScreen
+                                && cache.party().orElseThrow().members().size() == 1,
+                () -> {
+                    before = serverView().orElseThrow();
                     check(
                             ClientConfig.scale.get() == 1.05 && ClientConfig.x.get() > 0.025,
                             "排版未保存");
@@ -310,14 +540,71 @@ public final class PartyClientTest {
                     check(
                             cache.rows().get(mc.player.getUUID()).data().bars().size() == 1,
                             "资源条未同步");
-                    shot("04_rejoin_and_default");
+                    verifyRule(true);
+                    command("party friendlyfire");
+                });
+        step(
+                "查询持久化规则",
+                () -> queried,
+                () -> {
+                    command("party friendlyfire off");
+                });
+        step(
+                "指令关闭",
+                this::playing,
+                () -> {
+                    verifyRule(false);
+                    command("party friendlyfire on");
+                });
+        step(
+                "指令开启",
+                this::playing,
+                () -> {
+                    verifyRule(true);
+                    command("party friendlyfire off");
+                });
+        step(
+                "恢复保护",
+                this::playing,
+                () -> {
+                    verifyRule(false);
                     extensions = false;
+                    onServer(
+                            dev -> {
+                                monsters.clear();
+                                var mob = EntityType.HUSK.create(dev.serverLevel());
+                                mob.setNoAi(true);
+                                mob.moveTo(dev.getX() + 2, dev.getY(), dev.getZ());
+                                check(dev.serverLevel().addFreshEntity(mob), "解散靶生成失败");
+                                monsters.add(mob);
+                            });
+                    tag(0, TargetMark.STAR);
+                    var pos = mc.player.position();
+                    PacketDistributor.sendToServer(
+                            new SendPingC2S(
+                                    PingKind.LOCATION,
+                                    Optional.empty(),
+                                    -1,
+                                    pos.x,
+                                    pos.y,
+                                    pos.z,
+                                    BlockPos.containing(pos)));
+                });
+        step(
+                "解散前标点",
+                () -> !markers.pings().isEmpty() && tagged(0, TargetMark.STAR),
+                () -> {
                     command("party disband");
                 });
         step(
                 "解散",
-                () -> disbanded && cache.party().isEmpty(),
+                () ->
+                        disbanded
+                                && cache.party().isEmpty()
+                                && markers.pings().isEmpty()
+                                && markers.marks().isEmpty(),
                 () -> {
+                    onServer(dev -> monsters.forEach(Mob::discard));
                     mc.gui.getChat().clearMessages(false);
                     KeyMapping.click(PartyKeyMappings.OPEN.getKey());
                 });
@@ -331,6 +618,19 @@ public final class PartyClientTest {
                 "建队事件",
                 () -> created && cache.party().isPresent(),
                 () -> {
+                    onServer(
+                            dev -> {
+                                var rules = FriendlyFireRules.open(dev.server);
+                                check(
+                                        rules.data().allowed(before.partyId().value(), true),
+                                        "旧队规则未删除");
+                                var id =
+                                        PartyApi.findParty(dev.server, dev.getUUID())
+                                                .orElseThrow()
+                                                .partyId()
+                                                .value();
+                                check(!rules.data().allowed(id, true), "建队未固定默认值");
+                            });
                     check(
                             !before.partyId().equals(serverView().orElseThrow().partyId()),
                             "新队伍沿用旧 ID");
@@ -359,10 +659,275 @@ public final class PartyClientTest {
     @SubscribeEvent
     public void chat(ClientChatReceivedEvent.System event) {
         String message = event.getMessage().getString();
+        if (message.equals(
+                net.minecraft.network.chat.Component.translatable("rps.friendlyfire.query.on")
+                        .getString())) {
+            queried = true;
+        }
         if (message.contains("PartyLink")
                 && message.contains(mc.player.getGameProfile().getName())) {
             info = true;
         }
+    }
+
+    private SyncMarkersS2C markers = new SyncMarkersS2C(List.of(), List.of());
+    private final List<Mob> monsters = new ArrayList<>();
+    private KeyMapping markerKey;
+
+    @SubscribeEvent
+    public void markers(MarkerModule.Received e) {
+        markers = e.snapshot;
+    }
+
+    private void tag(int i, TargetMark mark) {
+        PacketDistributor.sendToServer(
+                new SetTargetMarkC2S(Optional.of(mark), monsters.get(i).getId(), false));
+    }
+
+    private boolean tagged(int i, TargetMark mark) {
+        return markers.marks().stream()
+                .anyMatch(m -> m.mark() == mark && m.entityId() == monsters.get(i).getId());
+    }
+
+    private void tap() {
+        KeyMapping.click(markerKey.getKey());
+    }
+
+    private SyncMarkersS2C.PingDto ownPing() {
+        return markers.pings().stream()
+                .filter(p -> p.senderId().equals(mc.player.getUUID()))
+                .findFirst()
+                .orElseThrow();
+    }
+
+    /**
+     * 在测试窗口模拟持续按住，不向系统桌面发送按键。拾取、扇区命中、提交及网络回包均走正式实现。
+     */
+    private void wheel(boolean entity) {
+        var target = LockedTarget.pick(mc.player, 1);
+        check((target.entityId() >= 0) == entity && target.point() != null, "轮盘拾取错误 " + target);
+        wheelTarget = target;
+        markerKey.setDown(true);
+        tap();
+    }
+
+    private LockedTarget wheelTarget;
+
+    /**
+     * 由正式按键逻辑完成长按计时和锁定。仅替换窗口的物理按键读取，避免操作桌面。
+     */
+    @SubscribeEvent
+    public void opening(ScreenEvent.Opening event) {
+        if (event.getNewScreen() instanceof MarkerWheelScreen wheel) {
+            check(wheel.getTitle().equals(wheelTarget.title()), "长按锁定目标发生变化");
+            event.setNewScreen(
+                    new MarkerWheelScreen(
+                            wheelTarget,
+                            markerKey,
+                            () -> true,
+                            () -> cache.party().isPresent(),
+                            () -> !markers.marks().isEmpty()));
+        }
+    }
+
+    @SubscribeEvent
+    public void hover(ScreenEvent.Init.Post event) {
+        if (event.getScreen() instanceof MarkerWheelScreen wheel) {
+            wheel.mouseMoved(wheel.width / 2, wheel.height / 2 - 63);
+        }
+    }
+
+    private void markerSteps() {
+        step(
+                "生成标记靶场",
+                this::playing,
+                () -> {
+                    markerKey =
+                            Arrays.stream(mc.options.keyMappings)
+                                    .filter(k -> k.getName().equals("key.rps.marker"))
+                                    .findFirst()
+                                    .orElseThrow();
+                    onServer(
+                            dev -> {
+                                var world = dev.serverLevel();
+                                int x = dev.getBlockX(), z = dev.getBlockZ();
+                                for (var pos :
+                                        BlockPos.betweenClosed(
+                                                x - 14, 169, z - 8, x + 14, 169, z + 20))
+                                    world.setBlockAndUpdate(
+                                            pos, Blocks.GRASS_BLOCK.defaultBlockState());
+                                dev.teleportTo(world, x + .5, 170, z + .5, Set.of(), 0, 0);
+                                int i = 0;
+                                for (var type :
+                                        List.of(
+                                                EntityType.HUSK,
+                                                EntityType.CREEPER,
+                                                EntityType.PILLAGER,
+                                                EntityType.VINDICATOR,
+                                                EntityType.SPIDER)) {
+                                    Mob mob = type.create(world);
+                                    mob.setNoAi(true);
+                                    mob.setPersistenceRequired();
+                                    mob.moveTo(
+                                            x + .5 + new int[] {0, 4, -4, -7, -9}[i++],
+                                            170,
+                                            z + 10.5,
+                                            180,
+                                            0);
+                                    check(world.addFreshEntity(mob), "靶场生成失败");
+                                    monsters.add(mob);
+                                }
+                            });
+                });
+        step(
+                "锁定生物",
+                () ->
+                        playing()
+                                && mc.player.getY() == 170
+                                && mc.level.getEntity(monsters.getFirst().getId()) != null,
+                () -> {
+                    mc.gui.getChat().clearMessages(false);
+                    wheel(true);
+                });
+        step(
+                "生物轮盘",
+                () -> mc.screen instanceof MarkerWheelScreen,
+                () -> {
+                    shot("01_marker_wheel_entity");
+                    mc.screen.keyReleased(markerKey.getKey().getValue(), 0, 0);
+                });
+        step("转移标号", () -> tagged(0, TargetMark.ONE), () -> tag(1, TargetMark.ONE));
+        step(
+                "同号取消",
+                () -> tagged(1, TargetMark.ONE) && markers.marks().size() == 1,
+                () -> tag(1, TargetMark.ONE));
+        step("死亡前挂标", () -> markers.marks().isEmpty(), () -> tag(4, TargetMark.THREE));
+        step(
+                "击杀",
+                () -> tagged(4, TargetMark.THREE),
+                () -> onServer(dev -> monsters.get(4).kill()));
+        step(
+                "死亡自动清理",
+                () -> markers.marks().isEmpty(),
+                () -> {
+                    command("party mark 1");
+                    tag(1, TargetMark.TWO);
+                    tag(2, TargetMark.STOP);
+                    tag(3, TargetMark.STAR);
+                    mc.player.setXRot(18);
+                });
+        step("锁定地面", () -> markers.marks().size() == 4, () -> wheel(false));
+        step(
+                "方块轮盘",
+                () -> mc.screen instanceof MarkerWheelScreen,
+                () -> {
+                    shot("02_marker_wheel_block");
+                    mc.screen.mouseClicked(mc.screen.width / 2 - 54, mc.screen.height / 2 + 31, 0);
+                });
+        step(
+                "带符号标点",
+                () -> !markers.pings().isEmpty(),
+                () -> {
+                    var ping = ownPing();
+                    check(
+                            ping.kind() == PingKind.LOCATION
+                                    && ping.label()
+                                            .equals(
+                                                    new MarkerBoard.Label(
+                                                            Blocks.GRASS_BLOCK.getDescriptionId(),
+                                                            true))
+                                    && ping.symbol().orElseThrow() == TargetMark.STAR
+                                    && Math.abs(ping.y() - 170.15) < .01,
+                            "方块坐标或符号错误");
+                    command("party mark clear");
+                    mc.player.setXRot(0);
+                });
+        step(
+                "全部清空",
+                () -> markers.pings().isEmpty() && markers.marks().isEmpty(),
+                () -> {
+                    tag(0, TargetMark.ONE);
+                    tag(1, TargetMark.TWO);
+                    tag(2, TargetMark.STOP);
+                    tag(3, TargetMark.STAR);
+                });
+        step(
+                "多怪标号",
+                () -> markers.marks().size() == 4,
+                () -> {
+                    shot("03_marker_overhead_marks");
+                    tap();
+                });
+        step(
+                "短按生物",
+                () -> !markers.pings().isEmpty(),
+                () -> {
+                    var p = ownPing();
+                    check(
+                            p.kind() == PingKind.TARGET
+                                    && p.label()
+                                            .equals(
+                                                    new MarkerBoard.Label(
+                                                            EntityType.HUSK.getDescriptionId(),
+                                                            true))
+                                    && p.entityId() == monsters.getFirst().getId()
+                                    && p.symbol().isEmpty(),
+                            "短按未命中生物");
+                    mc.player.setXRot(15);
+                });
+        step(
+                "短按地面",
+                this::playing,
+                () -> {
+                    tap();
+                    onServer(
+                            dev -> {
+                                var partnerPlayer =
+                                        new FakePlayer(
+                                                dev.serverLevel(),
+                                                new GameProfile(partner, "Partner"));
+                                partnerPlayer.moveTo(dev.getX() + 4, 170, dev.getZ(), 0, 0);
+                                dev.server
+                                        .getCommands()
+                                        .performPrefixedCommand(
+                                                partnerPlayer.createCommandSourceStack(),
+                                                "party ping");
+                            });
+                });
+        step(
+                "两人标点",
+                () -> markers.pings().size() == 2,
+                () -> {
+                    check(
+                            ownPing().kind() == PingKind.LOCATION
+                                    && ownPing()
+                                            .label()
+                                            .equals(
+                                                    new MarkerBoard.Label(
+                                                            Blocks.GRASS_BLOCK.getDescriptionId(),
+                                                            true))
+                                    && ownPing().symbol().isEmpty()
+                                    && Math.abs(ownPing().y() - 170.15) < .01,
+                            "短按地面错误");
+                    check(
+                            markers.pings().stream()
+                                    .anyMatch(
+                                            p ->
+                                                    p.entityId() == monsters.get(1).getId()
+                                                            && p.label()
+                                                                    .equals(
+                                                                            new MarkerBoard.Label(
+                                                                                    EntityType
+                                                                                            .CREEPER
+                                                                                            .getDescriptionId(),
+                                                                                    true))
+                                                            && p.senderId().equals(partner)),
+                            "队友标点错误");
+                    shot("04_ping_in_view");
+                    mc.player.setYRot(180);
+                    mc.player.setXRot(0);
+                });
+        step("背身箭头", this::playing, () -> shot("05_ping_edge_arrow"));
     }
 
     private void step(String name, BooleanSupplier ready, Runnable action) {
@@ -371,6 +936,10 @@ public final class PartyClientTest {
 
     private boolean title() {
         return mc.screen instanceof TitleScreen && mc.getOverlay() == null;
+    }
+
+    private TelemetryDto vitals() {
+        return cache.rows().get(mc.player.getUUID()).data();
     }
 
     private boolean playing() {
@@ -431,17 +1000,18 @@ public final class PartyClientTest {
         return button(key, 0);
     }
 
-    private Button button(String key, int index) {
+    private java.util.stream.Stream<Button> buttons(String key) {
         return mc.screen.children().stream()
                 .filter(Button.class::isInstance)
                 .map(Button.class::cast)
                 .filter(
                         b ->
                                 b.getMessage().getContents() instanceof TranslatableContents label
-                                        && label.getKey().equals(key))
-                .skip(index)
-                .findFirst()
-                .orElseThrow();
+                                        && label.getKey().equals(key));
+    }
+
+    private Button button(String key, int index) {
+        return buttons(key).skip(index).findFirst().orElseThrow();
     }
 
     private void click(String key) {
@@ -520,6 +1090,12 @@ public final class PartyClientTest {
             return;
         }
         mc = Minecraft.getInstance();
+        check(mc.mouseHandler instanceof FreeCursor, "鼠标隔离未加载，停止验收");
+        check(
+                !mc.mouseHandler.isMouseGrabbed()
+                        && GLFW.glfwGetInputMode(mc.getWindow().getWindow(), GLFW.GLFW_CURSOR)
+                                == GLFW.GLFW_CURSOR_NORMAL,
+                "验收窗口捕获了鼠标");
         var next = steps.getFirst();
         long now = System.nanoTime();
         if (now - since > 60_000_000_000L || now - started > 180_000_000_000L) {

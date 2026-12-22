@@ -1,6 +1,8 @@
 package com.pumpkin1zz.partylink;
 
 import com.pumpkin1zz.partylink.config.ServerConfig;
+import com.pumpkin1zz.partylink.feature.friendlyfire.FriendlyFireModule;
+import com.pumpkin1zz.partylink.feature.marker.MarkerModule;
 import com.pumpkin1zz.partylink.network.PartyNetwork;
 import com.pumpkin1zz.partylink.server.bridge.ServerPartyEventBridge;
 
@@ -21,8 +23,17 @@ public class PartyLink {
     public PartyLink(IEventBus bus, ModContainer container) {
         var bridge = new ServerPartyEventBridge();
         NeoForge.EVENT_BUS.register(bridge);
+        var marker = new MarkerModule();
+        NeoForge.EVENT_BUS.register(marker);
+        var fire = new FriendlyFireModule();
+        NeoForge.EVENT_BUS.register(fire);
         bus.addListener(
-                (RegisterPayloadHandlersEvent e) -> PartyNetwork.register(e, bridge::handleIntent));
+                (RegisterPayloadHandlersEvent e) -> {
+                    var registrar = e.registrar("4");
+                    PartyNetwork.register(registrar, bridge::handleIntent);
+                    fire.register(registrar);
+                    marker.register(registrar);
+                });
         container.registerConfig(ModConfig.Type.SERVER, ServerConfig.SPEC);
     }
 }

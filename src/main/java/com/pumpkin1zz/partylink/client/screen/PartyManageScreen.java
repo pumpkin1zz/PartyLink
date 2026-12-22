@@ -24,10 +24,12 @@ public final class PartyManageScreen extends PartyScreen {
     private final PartyListHudLayer hud;
     private final HeaderBox header = new HeaderBox();
     private final PendingBox pending = new PendingBox();
+    private final List<PartyRuleToggle> rules;
+    private final RuleBox ruleBox = new RuleBox();
     private final MemberListBox list = new MemberListBox();
     private final InviteBox invite = new InviteBox();
     private final FooterBox footer = new FooterBox();
-    private final List<UiBox> boxes = List.of(header, pending, list, invite, footer);
+    private final List<UiBox> boxes = List.of(header, pending, ruleBox, list, invite, footer);
     private List<PartyRowRenderer> rows;
     private List<GameProfile> candidates, filtered;
     private List<InviteDto> invites;
@@ -36,9 +38,10 @@ public final class PartyManageScreen extends PartyScreen {
     private String query = "";
     private EditBox search;
 
-    public PartyManageScreen(ClientPartyCache cache) {
+    public PartyManageScreen(ClientPartyCache cache, List<PartyRuleToggle> rules) {
         super(text("title"));
         this.cache = cache;
+        this.rules = List.copyOf(rules);
         hud = new PartyListHudLayer(cache);
     }
 
@@ -85,7 +88,7 @@ public final class PartyManageScreen extends PartyScreen {
                                                 .contains(query.toLowerCase(Locale.ROOT)))
                         .toList();
         int column = Math.min(350, width - 20);
-        int budget = height - 48 - FOOTER - (candidates.isEmpty() ? 0 : 24);
+        int budget = height - 48 - ruleBox.height() - FOOTER - (candidates.isEmpty() ? 0 : 24);
         int minList = rows.isEmpty() ? 58 : 36;
         pending.fit(invites.size(), Math.min(2, Math.max(1, (budget - minList - 23) / 24)));
         budget -= pending.height();
@@ -97,7 +100,7 @@ public final class PartyManageScreen extends PartyScreen {
         if (rows.isEmpty() && invites.isEmpty() && candidates.isEmpty()) {
             y = (height - list.height()) / 2;
         }
-        for (var box : List.of(pending, list, invite)) {
+        for (var box : List.of(pending, ruleBox, list, invite)) {
             if (box.height() > 0) {
                 box.place(x, y, column);
                 y += box.height();
@@ -155,7 +158,7 @@ public final class PartyManageScreen extends PartyScreen {
     }
 
     public void renderBackground(GuiGraphics g, int mx, int my, float tick) {
-        if (revision != cache.revision()) {
+        if (revision != cache.revision() || ruleBox.changed()) {
             refresh();
         } else {
             rows = hud.rows(true, ClientConfig.selfFirst.get(), true);
@@ -296,6 +299,51 @@ public final class PartyManageScreen extends PartyScreen {
                         0xffffffff);
             }
             thumb(g);
+        }
+    }
+
+    private final class RuleBox extends Dock {
+        private final List<Integer> revisions = new ArrayList<>();
+
+        public int height() {
+            return rows.isEmpty() ? 0 : rules.size() * 26;
+        }
+
+        boolean changed() {
+            if (height() == 0) {
+                return false;
+            }
+            for (int i = 0; i < rules.size(); i++) {
+                if (revisions.get(i) != rules.get(i).revision()) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        void controls() {
+            revisions.clear();
+            int line = y;
+            for (var rule : rules) {
+                revisions.add(rule.revision());
+                var label = rule.buttonText().copy().withColor(rule.buttonColor());
+                addRenderableWidget(
+                                        Button.builder(label, b -> rule.toggle())
+                                                .bounds(x + w - 80, line + 3, 76, 18)
+                                                .build())
+                                .active =
+                        leader;
+                line += 26;
+            }
+        }
+
+        public void draw(GuiGraphics g) {
+            int line = y;
+            for (var rule : rules) {
+                stripe(g, line, 24);
+                g.drawString(font, rule.label(), x + 7, line + 8, 0xffffffff);
+                line += 26;
+            }
         }
     }
 

@@ -71,12 +71,14 @@ public final class PartyConfigScreen extends PartyScreen {
         int members = ServerConfig.maxMembers.get(),
                 seconds = ServerConfig.inviteSeconds.get(),
                 ticks = ServerConfig.sampleTicks.get();
+        boolean friendlyFire = ServerConfig.defaultFriendlyFire.get();
         boolean invites = ServerConfig.memberInvites.get();
 
         void reset() {
             members = ServerConfig.maxMembers.getDefault();
             seconds = ServerConfig.inviteSeconds.getDefault();
             ticks = ServerConfig.sampleTicks.getDefault();
+            friendlyFire = ServerConfig.defaultFriendlyFire.getDefault();
             invites = ServerConfig.memberInvites.getDefault();
         }
 
@@ -85,6 +87,7 @@ public final class PartyConfigScreen extends PartyScreen {
             ServerConfig.inviteSeconds.set(seconds);
             ServerConfig.memberInvites.set(invites);
             ServerConfig.sampleTicks.set(ticks);
+            ServerConfig.defaultFriendlyFire.set(friendlyFire);
             ServerConfig.SPEC.save();
         }
     }
@@ -344,6 +347,22 @@ public final class PartyConfigScreen extends PartyScreen {
                                                     set))));
         }
 
+        void friendlyFireButton(int line) {
+            var label =
+                    text(rules.friendlyFire ? "allow" : "forbid")
+                            .copy()
+                            .withColor(rules.friendlyFire ? 0xffff9a76 : 0xff62e6ac);
+            button(
+                    x + width - 67,
+                    line,
+                    61,
+                    label,
+                    () -> {
+                        rules.friendlyFire = !rules.friendlyFire;
+                        rebuildWidgets();
+                    });
+        }
+
         void layoutButton(int line) {
             button(
                                     x + width - 114,
@@ -417,6 +436,12 @@ public final class PartyConfigScreen extends PartyScreen {
                 number("maxMembers", rules.members, 2, 16, 1, "", v -> rules.members = v);
                 number("inviteSeconds", rules.seconds, 15, 300, 15, " s", v -> rules.seconds = v);
                 toggle("memberInvites", "", rules.invites, () -> rules.invites = !rules.invites);
+                rows.add(
+                        new Option(
+                                "defaultFriendlyFire",
+                                "",
+                                () -> text("defaultFriendlyFire.desc"),
+                                this::friendlyFireButton));
                 number("sampleTicks", rules.ticks, 1, 20, 1, " t", v -> rules.ticks = v);
             }
             space =

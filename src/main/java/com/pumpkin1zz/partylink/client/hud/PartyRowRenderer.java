@@ -26,6 +26,8 @@ public record PartyRowRenderer(
         PartyMemberRecord member, boolean leader, boolean self, PlayerSkin skin, Row row) {
     public static final ResourceLocation CROWN =
             ResourceLocation.fromNamespaceAndPath("rps", "crown");
+    private static final ResourceLocation STATUS_DEAD =
+            ResourceLocation.fromNamespaceAndPath("rps", "status_dead");
     private static final int GOLD = 0xffffd674, RED = 0xffe05a64, WHITE = 0xfff8f6ee;
 
     private static Minecraft mc() {
@@ -36,8 +38,13 @@ public record PartyRowRenderer(
         return row != null && row.data().alive();
     }
 
+    private boolean dead() {
+        return row != null && !row.data().alive();
+    }
+
     private boolean low() {
-        return alive() && row.data().hp() <= row.data().max() * .25f;
+        return row != null
+                && VitalAlert.isCritical(row.data().alive(), row.data().hp(), row.data().max());
     }
 
     private boolean has(String effect) {
@@ -78,16 +85,25 @@ public record PartyRowRenderer(
         return "";
     }
 
-    private String name() {
-        var hint = hint();
-        return member.lastKnownName() + (hint.isEmpty() ? "" : "  " + hint);
+    public void portrait(GuiGraphics g, int x, int y, int size) {
+        portrait(g, x, y, size, Util.getMillis());
     }
 
-    public void portrait(GuiGraphics g, int x, int y, int size) {
+    private void portrait(GuiGraphics g, int x, int y, int size, long now) {
         PlayerFaceRenderer.draw(g, skin, x, y, size);
         if (row == null) {
             g.fill(x, y, x + size, y + size, 0x80000000);
+        } else if (dead()) {
+            g.fill(x, y, x + size, y + size, 0xa81c080c);
+            int inset = (size - 8) / 2;
+            g.blitSprite(STATUS_DEAD, x + inset, y + inset, 8, 8);
+        } else if (low()) {
+            g.fill(x, y, x + size, y + size, VitalAlert.criticalAvatarTint(now));
         }
+    }
+
+    private int portraitWidth(boolean avatar) {
+        return avatar || dead() ? 10 : 0;
     }
 
     private boolean hasBadge() {
@@ -95,18 +111,20 @@ public record PartyRowRenderer(
     }
 
     private int nameX(boolean avatar) {
-        return (avatar ? 10 : 0) + (hasBadge() ? 10 : 0) + (leader ? 11 : 0);
+        return portraitWidth(avatar) + (hasBadge() ? 10 : 0) + (leader ? 11 : 0);
     }
 
     /**
      * 首行与下方各排共用左缘，徽章和皇冠只占用名字前的行内空间。
      */
-    private void identity(GuiGraphics g, int y, boolean avatar) {
+    private void identity(GuiGraphics g, int y, boolean avatar, long now) {
         if (avatar) {
-            portrait(g, 0, y, 8);
+            portrait(g, 0, y, 8, now);
+        } else if (dead()) {
+            g.blitSprite(STATUS_DEAD, 0, y, 8, 8);
         }
         if (hasBadge()) {
-            g.blitSprite(row.data().badge().get(), avatar ? 10 : 0, y, 8, 8);
+            g.blitSprite(row.data().badge().get(), portraitWidth(avatar), y, 8, 8);
         }
         if (leader) {
             g.blitSprite(CROWN, nameX(avatar) - 11, y, 9, 7);
@@ -134,13 +152,12 @@ public record PartyRowRenderer(
     }
 
     public void summary(GuiGraphics g, int x, int y, int available) {
-        if (!alive()) {
-            g.drawString(
-                    mc().font,
-                    Component.translatable(row == null ? "rps.retained" : "rps.dead"),
-                    x,
-                    y,
-                    0xffadb3c1);
+        if (dead()) {
+            g.drawString(mc().font, Component.translatable("rps.dead"), x, y, 0xffff7878);
+            return;
+        }
+        if (row == null) {
+            g.drawString(mc().font, Component.translatable("rps.offline"), x, y, 0xffadb3c1);
             return;
         }
         var stats = stats();
@@ -188,6 +205,7 @@ public record PartyRowRenderer(
             int width,
             int height,
             String title,
+            String status,
             boolean avatar,
             boolean overflow,
             List<EffectIcon> effects,
@@ -253,10 +271,12 @@ public record PartyRowRenderer(
                                             opacity(entry.ticks()));
                                 })
                         .toList();
-        String title = name();
+        String title = member.lastKnownName();
+        String status = hint();
         int header =
                 nameX(avatar)
                         + scaled(title, NAME)
+                        + (status.isEmpty() ? 0 : 4 + scaled(status, NAME))
                         + (strip.overflow() ? scaled("...", NAME) : 0)
                         + 3
                         + icons.stream().mapToInt(EffectIcon::span).sum();
@@ -273,6 +293,7 @@ public record PartyRowRenderer(
                 Math.max(header, meter) + 2,
                 height,
                 title,
+                status,
                 avatar,
                 strip.overflow(),
                 icons,
@@ -283,15 +304,27 @@ public record PartyRowRenderer(
     }
 
     public void draw(GuiGraphics g, int y, Layout line) {
-        identity(g, y, line.avatar());
-        text(
-                g,
-                line.title(),
-                nameX(line.avatar()),
-                y + 1,
-                NAME,
-                row == null ? 0xffc9cdd8 : low() ? 0xffff8585 : WHITE);
-        int x = nameX(line.avatar()) + scaled(line.title(), NAME) + 3;
+        long now = Util.getMillis();
+        identity(g, y, line.avatar(), now);
+        int color =
+                row == null
+                        ? 0xffc9cdd8
+                        : dead() ? 0xffd6a4a4 : low() ? VitalAlert.criticalNameColor(now) : WHITE;
+        int x = nameX(line.avatar());
+        text(g, line.title(), x, y + 1, NAME, color);
+        x += scaled(line.title(), NAME);
+        if (!line.status().isEmpty()) {
+            x += 4;
+            text(
+                    g,
+                    line.status(),
+                    x,
+                    y + 1,
+                    NAME,
+                    dead() ? VitalAlert.deadStatusColor(now) : color);
+            x += scaled(line.status(), NAME);
+        }
+        x += 3;
         for (var e : line.effects()) {
             g.blit(x, y, 0, 8, 8, e.sprite(), 1f, 1f, 1f, e.alpha());
             if (!e.label().isEmpty()) {
@@ -303,13 +336,13 @@ public record PartyRowRenderer(
             text(g, "...", x, y - 1, NAME, WHITE);
         }
         int top = y + FIRST_ROW;
-        drawHearts(g, top, line.health(), false);
+        drawHearts(g, top, line.health(), false, now);
         if (!alive()) {
             return;
         }
         top += STEP;
         if (line.shield().layer() > 0) {
-            drawHearts(g, top, line.shield(), true);
+            drawHearts(g, top, line.shield(), true, now);
             top += STEP;
         }
         if (line.hunger()) {
@@ -345,13 +378,15 @@ public record PartyRowRenderer(
     /**
      * 只绘制与顶层相邻的满心底层，半心透明处自然露出底色。金心共用一排和倍率，但不变色。
      */
-    private void drawHearts(GuiGraphics g, int top, HeartStack stack, boolean shield) {
-        long now = Util.getMillis();
-        boolean flash =
+    private void drawHearts(GuiGraphics g, int top, HeartStack stack, boolean shield, long now) {
+        boolean damageFlash =
                 !shield
                         && alive()
                         && now - row.damagedAt() < 400
                         && (now - row.damagedAt()) / 100 % 2 == 0;
+        // 危急节拍只改变空槽边框，真实受伤才切换心形填充，保留叠心层色。
+        boolean containerBlink =
+                damageFlash || (!shield && low() && VitalAlert.criticalContainerBlink(now));
         String special = shield ? "absorbing_" : alive() ? heart() : "";
         int slots = shield ? Math.min(10, (int) Math.ceil(row.data().shield() / 2)) : hearts();
         beginStrip(g, top);
@@ -362,13 +397,13 @@ public record PartyRowRenderer(
         for (int i = 0; i < slots; i++) {
             int x = i * 8;
             int dy = !shield && low() && Math.floorMod(now / 90 + i * 7, 4) == 0 ? 1 : 0;
-            icon(g, flash ? "heart/container_blinking" : "heart/container", x, dy);
+            icon(g, containerBlink ? "heart/container_blinking" : "heart/container", x, dy);
             if (stack.layer() > 1) {
-                heartIcon(g, stack.below(), shield ? "absorbing_" : "", false, flash, x, dy);
+                heartIcon(g, stack.below(), shield ? "absorbing_" : "", false, damageFlash, x, dy);
             }
             int remaining = stack.points() - i * 2;
             if (remaining > 0) {
-                heartIcon(g, stack.top(), special, remaining == 1, flash, x, dy);
+                heartIcon(g, stack.top(), special, remaining == 1, damageFlash, x, dy);
             }
         }
         if (!alive()) {

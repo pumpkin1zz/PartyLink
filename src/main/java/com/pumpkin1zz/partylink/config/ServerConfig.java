@@ -10,5 +10,7 @@ public final class ServerConfig {
     public static final ModConfigSpec.BooleanValue memberInvites = B.define("memberInvites", false);
     public static final ModConfigSpec.IntValue sampleTicks =
             B.defineInRange("sampleTicks", 4, 1, 100);
+    public static final ModConfigSpec.BooleanValue defaultFriendlyFire =
+            B.define("defaultFriendlyFire", false);
     public static final ModConfigSpec SPEC = B.build();
 }

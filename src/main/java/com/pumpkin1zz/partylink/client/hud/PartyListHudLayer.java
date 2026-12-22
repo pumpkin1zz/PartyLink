@@ -50,10 +50,17 @@ public record PartyListHudLayer(ClientPartyCache cache) implements LayeredDraw.L
     public List<PartyRowRenderer> examples(boolean showOffline) {
         var mc = Minecraft.getInstance();
         var player = mc.player;
-        var names = List.of(player.getGameProfile().getName(), "Mira", "Cedar", "Orion", "Frost");
-        int[] health = {20, 26, 84, 4, 0};
-        int[] maximum = {20, 40, 100, 20, 20};
-        int[] armor = {15, 0, 12, 6, 0};
+        var names =
+                List.of(
+                        player.getGameProfile().getName(),
+                        "Mira",
+                        "Cedar",
+                        "Orion",
+                        "Kael",
+                        "Frost");
+        int[] health = {20, 26, 84, 4, 0, 0};
+        int[] maximum = {20, 40, 100, 20, 20, 20};
+        int[] armor = {15, 0, 12, 6, 0, 0};
         var rows = new ArrayList<PartyRowRenderer>();
         for (int i = 0; i < names.size() - (showOffline ? 0 : 1); i++) {
             var id = i == 0 ? player.getUUID() : new UUID(0, i);
@@ -89,7 +96,7 @@ public record PartyListHudLayer(ClientPartyCache cache) implements LayeredDraw.L
                             health[i],
                             maximum[i],
                             i == 0 ? 8 : 0,
-                            true,
+                            health[i] > 0,
                             18 - i,
                             armor[i],
                             player.level().dimension().location(),
@@ -105,7 +112,7 @@ public record PartyListHudLayer(ClientPartyCache cache) implements LayeredDraw.L
                             i == 0,
                             i == 0,
                             cache.skin(id),
-                            i == 4
+                            i == names.size() - 1
                                     ? null
                                     : new ClientPartyCache.Row(dto, mc.level.getGameTime(), -400)));
         }

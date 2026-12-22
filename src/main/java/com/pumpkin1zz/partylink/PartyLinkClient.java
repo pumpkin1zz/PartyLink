@@ -5,6 +5,9 @@ import com.pumpkin1zz.partylink.client.key.PartyKeyMappings;
 import com.pumpkin1zz.partylink.client.screen.PartyConfigScreen;
 import com.pumpkin1zz.partylink.client.state.ClientPartyCache;
 import com.pumpkin1zz.partylink.config.ClientConfig;
+import com.pumpkin1zz.partylink.feature.friendlyfire.FriendlyFireClient;
+import com.pumpkin1zz.partylink.feature.friendlyfire.FriendlyFireModule;
+import com.pumpkin1zz.partylink.feature.marker.MarkerClient;
 import com.pumpkin1zz.partylink.network.PartyNetwork;
 
 import net.minecraft.resources.ResourceLocation;
@@ -19,6 +22,8 @@ import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
 import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
 import net.neoforged.neoforge.common.NeoForge;
+
+import java.util.List;
 
 /**
  * 仅物理客户端加载。网络接收、按键和 HUD 共享同一投影，断线时立即清空。
@@ -36,8 +41,23 @@ public class PartyLinkClient {
                                 new PartyListHudLayer(cache)));
         bus.addListener((RegisterKeyMappingsEvent e) -> e.register(PartyKeyMappings.OPEN));
         var game = NeoForge.EVENT_BUS;
-        game.addListener(new PartyKeyMappings(cache)::tick);
-        game.addListener((ClientPlayerNetworkEvent.LoggingOut e) -> cache.clear());
+        var marker = new MarkerClient(() -> cache.party().isPresent());
+        game.register(marker);
+        bus.addListener((RegisterKeyMappingsEvent e) -> e.register(marker.key));
+        bus.addListener(
+                (RegisterGuiLayersEvent e) ->
+                        e.registerBelow(
+                                VanillaGuiLayers.CHAT,
+                                ResourceLocation.fromNamespaceAndPath("rps", "party_markers"),
+                                marker.overlay));
+        var fire = new FriendlyFireClient();
+        game.addListener((FriendlyFireModule.Received e) -> fire.receive(e.allowed));
+        game.addListener(new PartyKeyMappings(cache, List.of(fire))::tick);
+        game.addListener(
+                (ClientPlayerNetworkEvent.LoggingOut e) -> {
+                    cache.clear();
+                    fire.receive(false);
+                });
         container.registerConfig(ModConfig.Type.CLIENT, ClientConfig.SPEC);
         container.registerExtensionPoint(
                 IConfigScreenFactory.class, (mod, parent) -> new PartyConfigScreen(parent, cache));

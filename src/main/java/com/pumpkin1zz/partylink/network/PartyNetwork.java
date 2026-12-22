@@ -5,7 +5,7 @@ import com.pumpkin1zz.partylink.network.s2c.*;
 
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.server.level.ServerPlayer;
-import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
+import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -27,8 +27,7 @@ public final class PartyNetwork {
     /**
      * 载荷按方向注册，处理器在主线程执行。客户端不能提供操作者身份，也不能调用管理员命令。
      */
-    public static void register(RegisterPayloadHandlersEvent event, Handler handler) {
-        var reg = event.registrar("2");
+    public static void register(PayloadRegistrar reg, Handler handler) {
         reg.playToServer(
                 CreatePartyC2S.TYPE,
                 CreatePartyC2S.CODEC,

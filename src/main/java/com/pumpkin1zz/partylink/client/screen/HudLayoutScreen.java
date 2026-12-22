@@ -19,6 +19,7 @@ public final class HudLayoutScreen extends Screen {
     private final PartyConfigScreen.HudDraft draft;
     private double x, y, zoom;
     private boolean preview;
+    private Button previewButton;
     private PartyListHudLayer.Bounds bounds;
     private double offsetX, offsetY;
     private boolean dragging;
@@ -43,8 +44,8 @@ public final class HudLayoutScreen extends Screen {
         return Component.translatable("rps." + key);
     }
 
-    private void add(int x, int width, Component label, Runnable action) {
-        addRenderableWidget(
+    private Button add(int x, int width, Component label, Runnable action) {
+        return addRenderableWidget(
                 Button.builder(label, b -> action.run())
                         .bounds(left + x, top + 5, width, 16)
                         .build());
@@ -53,14 +54,12 @@ public final class HudLayoutScreen extends Screen {
     protected void init() {
         left = (width - ISLAND) / 2;
         top = height - HEIGHT - 5;
-        add(
-                6,
-                64,
-                Component.translatable("rps.preview", text(preview ? "five" : "real")),
-                () -> {
-                    preview = !preview;
-                    rebuildWidgets();
-                });
+        previewButton =
+                add(
+                        6,
+                        64,
+                        Component.translatable("rps.preview", text("real")),
+                        () -> preview = !preview);
         add(74, 18, Component.literal("−"), () -> scale(-1));
         add(128, 18, Component.literal("+"), () -> scale(1));
         add(150, 46, text("reset"), this::reset);
@@ -94,9 +93,17 @@ public final class HudLayoutScreen extends Screen {
                 !preview
                         ? hud.rows(draft.self, draft.first, draft.offline)
                         : List.<PartyRowRenderer>of();
-        if (rows.isEmpty()) {
+        // 无真实可见行时也使用实际示例人数，避免隐藏离线队员后仍显示六人。
+        boolean showingExamples = rows.isEmpty();
+        if (showingExamples) {
             rows = hud.examples(draft.offline);
         }
+        previewButton.setMessage(
+                Component.translatable(
+                        "rps.preview",
+                        showingExamples
+                                ? Component.translatable("rps.exampleCount", rows.size())
+                                : text("real")));
         bounds =
                 PartyListHudLayer.draw(
                         g, rows, x, y, zoom, draft.hunger, draft.armor, draft.avatar, draft.mode);
