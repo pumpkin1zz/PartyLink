@@ -20,6 +20,7 @@ sourceSets.main.resources {
 }
 
 repositories {
+    mavenCentral()
 }
 
 base {
@@ -27,6 +28,34 @@ base {
 }
 
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+
+sourceSets.test {
+    compileClasspath += sourceSets.main.compileClasspath
+    runtimeClasspath += sourceSets.main.runtimeClasspath
+}
+
+// 只在显式验收时把夹具挂到开发模组，正式 jar 始终只打包 main。
+def verifyParty = providers.gradleProperty('verifyParty').isPresent()
+if (verifyParty) {
+    def worldName = providers.gradleProperty('verifyParty').get()
+    if (!(worldName ==~ /[^:\\\/]+/) || worldName in ['.', '..']) {
+        throw new GradleException('verifyParty 需要指定 run/saves 下的测试世界目录名')
+    }
+    def world = file("run/saves/$worldName")
+    if (!new File(world, 'level.dat').isFile()) throw new GradleException("测试世界不存在 $world")
+    def prepareWorld = tasks.register('preparePartyWorld', Sync) {
+        from(world) { exclude 'session.lock' }
+        into layout.buildDirectory.dir('party-client/saves/PartyVerification')
+        outputs.upToDateWhen { false }
+    }
+    tasks.matching { it.name == 'runClient' }.configureEach { dependsOn prepareWorld }
+    sourceSets {
+        clientTest {
+            compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+            runtimeClasspath += sourceSets.main.runtimeClasspath
+        }
+    }
+}
 
 neoForge {
     version = project.neo_version
@@ -39,6 +68,12 @@ neoForge {
     runs {
         client {
             client()
+            if (verifyParty) {
+                gameDirectory = file('build/party-client')
+                programArguments.addAll '--width', '1100', '--height', '680'
+                systemProperty 'rps.clientTest', 'persistence'
+                systemProperty 'rps.screenshots', file('run/screenshots/verify').absolutePath
+            }
             systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
         }
 
@@ -68,6 +103,7 @@ neoForge {
     mods {
         "${mod_id}" {
             sourceSet(sourceSets.main)
+            if (verifyParty) sourceSet(sourceSets.clientTest)
         }
     }
 }
@@ -76,7 +112,14 @@ configurations {
     runtimeClasspath.extendsFrom localRuntime
 }
 
+test {
+    useJUnitPlatform()
+    workingDir layout.buildDirectory
+}
+
 dependencies {
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.11.4'
 }
 
 var generateModMetadata = tasks.register("generateModMetadata", ProcessResources) {
