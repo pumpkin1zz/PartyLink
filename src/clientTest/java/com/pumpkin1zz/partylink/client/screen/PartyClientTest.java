@@ -26,7 +26,10 @@ import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.DeathScreen;
 import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.gui.screens.options.controls.KeyBindsList;
+import net.minecraft.client.gui.screens.options.controls.KeyBindsScreen;
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
@@ -49,6 +52,7 @@ import net.neoforged.neoforge.common.util.FakePlayer;
 import net.neoforged.neoforge.event.server.ServerStartingEvent;
 
 import org.lwjgl.glfw.GLFW;
+import org.lwjgl.glfw.GLFWKeyCallback;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 import java.io.*;
@@ -193,6 +197,14 @@ public final class PartyClientTest {
                                 ? ResourceLocation.parse("minecraft:hud/heart/absorbing_full")
                                 : null;
                     }
+                });
+        step("打开原版按键设置", this::title, this::openKeyBinds);
+        step(
+                "按键分类",
+                () -> mc.screen instanceof KeyBindsScreen,
+                () -> {
+                    shot("06_keybinds_category");
+                    mc.screen.onClose();
                 });
         step(
                 "主菜单工厂",
@@ -642,6 +654,7 @@ public final class PartyClientTest {
                 this::title,
                 () -> {
                     LogUtils.getLogger().info("PartyLink 验收通过");
+                    GLFW.glfwSetKeyCallback(mc.getWindow().getWindow(), keyboard);
                     mc.stop();
                 });
     }
@@ -673,6 +686,7 @@ public final class PartyClientTest {
 
     private SyncMarkersS2C markers = new SyncMarkersS2C(List.of(), List.of());
     private final List<Mob> monsters = new ArrayList<>();
+    private GLFWKeyCallback keyboard;
     private KeyMapping markerKey;
 
     @SubscribeEvent
@@ -690,12 +704,18 @@ public final class PartyClientTest {
                 .anyMatch(m -> m.mark() == mark && m.entityId() == monsters.get(i).getId());
     }
 
-    private void partnerCommand(ServerPlayer dev, double dx, String cmd) {
+    private void partnerCommand(ServerPlayer dev, Mob target, String cmd) {
         var partnerPlayer = new FakePlayer(dev.serverLevel(), new GameProfile(partner, "Partner"));
-        partnerPlayer.moveTo(dev.getX() + dx, 170, dev.getZ(), 0, 0);
-        dev.server
-                .getCommands()
-                .performPrefixedCommand(partnerPlayer.createCommandSourceStack(), cmd);
+        partnerPlayer.moveTo(target.getX(), target.getY(), target.getZ() - 6, 0, 6);
+        var hit = LockedTarget.pick(partnerPlayer, 1);
+        check(hit.entityId() == target.getId(), "队友射线未命中指定目标 " + hit);
+        try {
+            var dispatcher = dev.server.getCommands().getDispatcher();
+            check(dispatcher.execute(cmd, partnerPlayer.createCommandSourceStack()) == 1,
+                    "队友指令失败 " + cmd);
+        } catch (com.mojang.brigadier.exceptions.CommandSyntaxException e) {
+            throw new AssertionError(cmd, e);
+        }
     }
 
     private void tap() {
@@ -871,8 +891,8 @@ public final class PartyClientTest {
                     tag(3, TargetMark.STAR);
                     onServer(
                             dev -> {
-                                partnerCommand(dev, 4, "party mark 2");
-                                partnerCommand(dev, -4, "party mark stop");
+                                partnerCommand(dev, monsters.get(1), "party mark 2");
+                                partnerCommand(dev, monsters.get(2), "party mark stop");
                             });
                 });
         step(
@@ -936,7 +956,7 @@ public final class PartyClientTest {
                 this::playing,
                 () -> {
                     tap();
-                    onServer(dev -> partnerCommand(dev, 4, "party ping"));
+                    onServer(dev -> partnerCommand(dev, monsters.get(1), "party ping"));
                 });
         step(
                 "两人标点",
@@ -972,6 +992,34 @@ public final class PartyClientTest {
                     mc.player.setXRot(0);
                 });
         step("背身箭头", this::playing, () -> shot("05_ping_edge_arrow"));
+    }
+
+    /**
+     * 按原版列表使用的比较器检查分类顺序，再滚到末尾核对实际渲染。
+     */
+    private void openKeyBinds() {
+        // 验收通过 KeyMapping 驱动输入，避免窗口接收到的真实按键提前触发轮盘。
+        keyboard = GLFW.glfwSetKeyCallback(mc.getWindow().getWindow(), null);
+        var screen = new KeyBindsScreen(mc.screen, mc.options);
+        mc.setScreen(screen);
+        var list = screen.children().stream()
+                .filter(KeyBindsList.class::isInstance)
+                .map(KeyBindsList.class::cast)
+                .findFirst()
+                .orElseThrow();
+        list.setScrollAmount(list.getMaxScroll());
+        var sorted = Arrays.stream(mc.options.keyMappings).sorted().toList();
+        var categories = sorted.stream().map(KeyMapping::getCategory).distinct().toList();
+        String category = "key.categories.rps";
+        int misc = categories.indexOf("key.categories.misc");
+        check(misc >= 0 && categories.indexOf(category) > misc, "PartyLink 分类没有排在杂项之后");
+        check(Component.translatable(category).getString().equals("PartyLink"), "分类翻译错误");
+        var bindings = sorted.stream().filter(k -> category.equals(k.getCategory())).toList();
+        check(bindings.size() == 2, "PartyLink 分类按键数量不符");
+        check(bindings.stream().anyMatch(k -> k.getName().equals("key.rps.manage")
+                && k.matches(GLFW.GLFW_KEY_P, 0)), "管理队伍未绑定 P");
+        check(bindings.stream().anyMatch(k -> k.getName().equals("key.rps.marker")
+                && k.matches(GLFW.GLFW_KEY_V, 0)), "队伍标记未绑定 V");
     }
 
     private void step(String name, BooleanSupplier ready, Runnable action) {

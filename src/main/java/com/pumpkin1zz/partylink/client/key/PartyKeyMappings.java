@@ -17,7 +17,7 @@ import java.util.List;
  */
 public record PartyKeyMappings(ClientPartyCache cache, List<PartyRuleToggle> rules) {
     public static final KeyMapping OPEN =
-            new KeyMapping("key.rps.manage", GLFW.GLFW_KEY_P, "key.categories.multiplayer");
+            new KeyMapping("key.rps.manage", GLFW.GLFW_KEY_P, "key.categories.rps");
 
     public void tick(ClientTickEvent.Pre event) {
         var mc = Minecraft.getInstance();

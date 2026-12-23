@@ -18,7 +18,7 @@ import java.util.function.BooleanSupplier;
  */
 public final class MarkerClient {
     public final KeyMapping key =
-            new KeyMapping("key.rps.marker", GLFW.GLFW_KEY_V, "key.categories.multiplayer");
+            new KeyMapping("key.rps.marker", GLFW.GLFW_KEY_V, "key.categories.rps");
     public final MarkerOverlayLayer overlay = new MarkerOverlayLayer();
     private final BooleanSupplier inParty;
     private LockedTarget locked;
