@@ -12,7 +12,7 @@ public final class MarkerBoard {
 
     public record Target(String dimension, int entityId, UUID uuid) {}
 
-    public record EntityMarkEntry(TargetMark mark, Target target) {}
+    public record EntityMarkEntry(TargetMark mark, Target target, UUID ownerId) {}
 
     /**
      * 普通目标携带翻译键，自定义名称携带纯文本。空名称只显示距离。
@@ -76,13 +76,13 @@ public final class MarkerBoard {
     }
 
     /**
-     * 先撤掉目标旧号，再决定是否占用新号。同号重选只执行撤销。
+     * 先撤掉目标旧号，再决定是否占用新号。同号重选只执行撤销，不因标记者不同而失效。
      */
-    public void toggle(TargetMark mark, Target target) {
-        var next = new EntityMarkEntry(mark, target);
-        boolean cancel = next.equals(marks.get(mark));
+    public void toggle(TargetMark mark, Target target, UUID ownerId) {
+        var current = marks.get(mark);
+        boolean cancel = current != null && current.target().equals(target);
         marks.values().removeIf(m -> m.target().equals(target));
-        if (!cancel) marks.put(mark, next);
+        if (!cancel) marks.put(mark, new EntityMarkEntry(mark, target, ownerId));
     }
 
     public void clear(UUID operator, int entityId) {

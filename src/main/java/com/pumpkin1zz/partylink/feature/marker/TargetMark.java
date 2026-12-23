@@ -12,7 +12,6 @@ public enum TargetMark {
     // 特别关注
     STAR("star");
     public final String id;
-    public final int color = 0xfff29325;
 
     TargetMark(String id) {
         this.id = id;

@@ -57,8 +57,8 @@ public final class MarkerModule {
     }
 
     public void register(PayloadRegistrar registrar) {
-        // 标点包增加原始命中方块与目标标签，仅升级本模块的协议。
-        var reg = registrar.versioned("5");
+        // 标号同步包增加标记者 UUID，仅升级本模块的协议。
+        var reg = registrar.versioned("6");
         reg.playToClient(
                 SyncMarkersS2C.TYPE,
                 SyncMarkersS2C.CODEC,
@@ -142,7 +142,7 @@ public final class MarkerModule {
         if (msg.entityId() >= 0 && e == null) return 0;
         var board = boards.computeIfAbsent(party.get().partyId(), k -> new MarkerBoard());
         if (msg.clear()) board.clear(p.getUUID(), msg.entityId());
-        else board.toggle(msg.mark().orElseThrow(), target(p, e));
+        else board.toggle(msg.mark().orElseThrow(), target(p, e), p.getUUID());
         broadcast(party.get(), board);
         return 1;
     }

@@ -108,9 +108,7 @@
   "rps.configuration.remote": "多人联机请修改服务端配置文件",
   "key.rps.marker": "队伍标记",
   "rps.marker.none": "无目标",
-  "rps.marker.clear": "清除",
-  "rps.marker.clear_all": "清除全部",
-  "rps.marker.cancel": "松手取消",
+  "rps.marker.cancel": "取消",
   "rps.marker.mark": "松手标记",
   "rps.marker.ping": "松手标点"
 }

@@ -3,6 +3,7 @@ package com.pumpkin1zz.partylink.client.screen;
 import com.mojang.authlib.GameProfile;
 import com.mojang.logging.LogUtils;
 import com.pumpkin1zz.partylink.api.PartyApi;
+import com.pumpkin1zz.partylink.api.PartyColors;
 import com.pumpkin1zz.partylink.api.event.PartyEvents;
 import com.pumpkin1zz.partylink.api.telemetry.*;
 import com.pumpkin1zz.partylink.api.view.PartyView;
@@ -69,7 +70,7 @@ public final class PartyClientTest {
     private int stable;
     private boolean busy;
     private boolean info, queried;
-    private final UUID partner = UUID.randomUUID();
+    private final UUID partner = UUID.fromString("00000000-0000-4000-8000-00000020d0ff");
     private boolean seeded;
     private Wolf wolf;
     private PartyManageScreen management;
@@ -689,6 +690,14 @@ public final class PartyClientTest {
                 .anyMatch(m -> m.mark() == mark && m.entityId() == monsters.get(i).getId());
     }
 
+    private void partnerCommand(ServerPlayer dev, double dx, String cmd) {
+        var partnerPlayer = new FakePlayer(dev.serverLevel(), new GameProfile(partner, "Partner"));
+        partnerPlayer.moveTo(dev.getX() + dx, 170, dev.getZ(), 0, 0);
+        dev.server
+                .getCommands()
+                .performPrefixedCommand(partnerPlayer.createCommandSourceStack(), cmd);
+    }
+
     private void tap() {
         KeyMapping.click(markerKey.getKey());
     }
@@ -722,11 +731,7 @@ public final class PartyClientTest {
             check(wheel.getTitle().equals(wheelTarget.title()), "长按锁定目标发生变化");
             event.setNewScreen(
                     new MarkerWheelScreen(
-                            wheelTarget,
-                            markerKey,
-                            () -> true,
-                            () -> cache.party().isPresent(),
-                            () -> !markers.marks().isEmpty()));
+                            wheelTarget, markerKey, () -> true, () -> cache.party().isPresent()));
         }
     }
 
@@ -822,6 +827,22 @@ public final class PartyClientTest {
                 () -> mc.screen instanceof MarkerWheelScreen,
                 () -> {
                     shot("02_marker_wheel_block");
+                    mc.screen.mouseClicked(mc.screen.width / 2, mc.screen.height / 2 + 63, 0);
+                    check(mc.screen == null, "点击取消未关闭轮盘");
+                });
+        step(
+                "取消保留标号",
+                this::playing,
+                () -> {
+                    check(
+                            markers.marks().size() == 4 && markers.pings().isEmpty(),
+                            "取消误清除了标号或发送了标点");
+                    wheel(false);
+                });
+        step(
+                "选择星标点",
+                () -> mc.screen instanceof MarkerWheelScreen,
+                () -> {
                     mc.screen.mouseClicked(mc.screen.width / 2 - 54, mc.screen.height / 2 + 31, 0);
                 });
         step(
@@ -847,14 +868,49 @@ public final class PartyClientTest {
                 () -> markers.pings().isEmpty() && markers.marks().isEmpty(),
                 () -> {
                     tag(0, TargetMark.ONE);
-                    tag(1, TargetMark.TWO);
-                    tag(2, TargetMark.STOP);
                     tag(3, TargetMark.STAR);
+                    onServer(
+                            dev -> {
+                                partnerCommand(dev, 4, "party mark 2");
+                                partnerCommand(dev, -4, "party mark stop");
+                            });
                 });
         step(
                 "多怪标号",
                 () -> markers.marks().size() == 4,
                 () -> {
+                    var devId = mc.player.getUUID();
+                    int devColor = PartyColors.of(devId), partnerColor = PartyColors.of(partner);
+                    LogUtils.getLogger()
+                            .info(
+                                    "PartyLink 代表色 Dev={}({}) Partner={}({})",
+                                    devId,
+                                    String.format("0x%08x", devColor),
+                                    partner,
+                                    String.format("0x%08x", partnerColor));
+                    check(devColor != partnerColor, "测试成员代表色冲突");
+                    check(
+                            markers.marks().stream()
+                                            .anyMatch(
+                                                    m ->
+                                                            m.mark() == TargetMark.ONE
+                                                                    && m.ownerId().equals(devId))
+                                    && markers.marks().stream()
+                                            .anyMatch(
+                                                    m ->
+                                                            m.mark() == TargetMark.TWO
+                                                                    && m.ownerId().equals(partner))
+                                    && markers.marks().stream()
+                                            .anyMatch(
+                                                    m ->
+                                                            m.mark() == TargetMark.STOP
+                                                                    && m.ownerId().equals(partner))
+                                    && markers.marks().stream()
+                                            .anyMatch(
+                                                    m ->
+                                                            m.mark() == TargetMark.STAR
+                                                                    && m.ownerId().equals(devId)),
+                            "双人挂标归属错误");
                     shot("03_marker_overhead_marks");
                     tap();
                 });
@@ -880,19 +936,7 @@ public final class PartyClientTest {
                 this::playing,
                 () -> {
                     tap();
-                    onServer(
-                            dev -> {
-                                var partnerPlayer =
-                                        new FakePlayer(
-                                                dev.serverLevel(),
-                                                new GameProfile(partner, "Partner"));
-                                partnerPlayer.moveTo(dev.getX() + 4, 170, dev.getZ(), 0, 0);
-                                dev.server
-                                        .getCommands()
-                                        .performPrefixedCommand(
-                                                partnerPlayer.createCommandSourceStack(),
-                                                "party ping");
-                            });
+                    onServer(dev -> partnerCommand(dev, 4, "party ping"));
                 });
         step(
                 "两人标点",

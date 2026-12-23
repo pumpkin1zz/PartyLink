@@ -42,7 +42,8 @@ class MarkerWireTest {
         assertEquals(mark, roundTrip(SetTargetMarkC2S.CODEC, mark));
         var board = new MarkerBoard();
         var target = new MarkerBoard.Target("minecraft:overworld", 12, UUID.randomUUID());
-        board.toggle(TargetMark.THREE, target);
+        var owner = UUID.randomUUID();
+        board.toggle(TargetMark.THREE, target, owner);
         board.ping(
                 UUID.randomUUID(),
                 new MarkerBoard.Label("小灰", false),
@@ -53,6 +54,7 @@ class MarkerWireTest {
                 3,
                 100);
         var packet = SyncMarkersS2C.snapshot(board, 400);
+        assertEquals(owner, packet.marks().getFirst().ownerId());
         assertEquals(5700, packet.pings().getFirst().remaining());
         assertEquals(packet, roundTrip(SyncMarkersS2C.CODEC, packet));
     }
@@ -80,7 +82,11 @@ class MarkerWireTest {
                                 new SetTargetMarkC2S(Optional.empty(), -1, false)));
         var mark =
                 new SyncMarkersS2C.MarkDto(
-                        TargetMark.ONE, "minecraft:overworld", 12, UUID.randomUUID());
+                        TargetMark.ONE,
+                        UUID.randomUUID(),
+                        "minecraft:overworld",
+                        12,
+                        UUID.randomUUID());
         assertThrows(
                 DecoderException.class,
                 () ->

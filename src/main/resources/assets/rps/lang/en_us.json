@@ -108,9 +108,7 @@
   "rps.configuration.remote": "For multiplayer edit the server file",
   "key.rps.marker": "Party marker",
   "rps.marker.none": "No target",
-  "rps.marker.clear": "Clear",
-  "rps.marker.clear_all": "Clear all",
-  "rps.marker.cancel": "Release: exit",
+  "rps.marker.cancel": "Cancel",
   "rps.marker.mark": "Release: mark",
   "rps.marker.ping": "Release: ping"
 }

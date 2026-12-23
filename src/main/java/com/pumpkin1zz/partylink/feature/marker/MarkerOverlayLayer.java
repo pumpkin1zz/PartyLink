@@ -1,6 +1,8 @@
 package com.pumpkin1zz.partylink.feature.marker;
 
+import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.math.Axis;
+import com.pumpkin1zz.partylink.api.PartyColors;
 
 import net.minecraft.Util;
 import net.minecraft.client.*;
@@ -36,15 +38,6 @@ public final class MarkerOverlayLayer implements LayeredDraw.Layer {
         receive(new SyncMarkersS2C(List.of(), List.of()));
     }
 
-    boolean hasMarks() {
-        return !data.marks().isEmpty();
-    }
-
-    boolean hasEntries() {
-        return hasMarks()
-                || data.pings().stream().anyMatch(p -> p.remaining() > Util.getMillis() - received);
-    }
-
     void capture(RenderLevelStageEvent event) {
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES) return;
         camera = event.getCamera().getPosition();
@@ -62,10 +55,19 @@ public final class MarkerOverlayLayer implements LayeredDraw.Layer {
                 d.x, d.y, d.z, view, projection, g.guiWidth(), g.guiHeight(), 26);
     }
 
-    private static void icon(
-            GuiGraphics g, ResourceLocation id, float x, float y, int size, float alpha) {
-        g.setColor(1, 1, 1, alpha);
-        g.blitSprite(id, Math.round(x) - size / 2, Math.round(y) - size / 2, size, size);
+    /**
+     * 以 1:1 整数像素绘制灰度模板精灵并按指定 RGB 着色，绘完立即复位全局着色。
+     */
+    static void icon(
+            GuiGraphics g, ResourceLocation id, float x, float y, int argb, float alpha) {
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
+        g.setColor(
+                ((argb >>> 16) & 0xff) / 255f,
+                ((argb >>> 8) & 0xff) / 255f,
+                (argb & 0xff) / 255f,
+                alpha);
+        g.blitSprite(id, Math.round(x) - 8, Math.round(y) - 8, 16, 16);
         g.setColor(1, 1, 1, 1);
     }
 
@@ -94,7 +96,13 @@ public final class MarkerOverlayLayer implements LayeredDraw.Layer {
                                                     mc.player))
                                     .getType()
                             == HitResult.Type.MISS;
-            icon(g, sprite(m.mark()), point.x(), point.y(), 16, visible ? 1 : .55f);
+            icon(
+                    g,
+                    sprite(m.mark()),
+                    point.x(),
+                    point.y(),
+                    PartyColors.of(m.ownerId()),
+                    visible ? 1 : .55f);
         }
         for (var p : data.pings()) {
             long left = p.remaining() - (now - received);
@@ -132,24 +140,24 @@ public final class MarkerOverlayLayer implements LayeredDraw.Layer {
                                                     p.kind() == PingKind.TARGET
                                                             ? "ping_target"
                                                             : "ping_location"));
-            int size = point.onScreen() ? 16 : 12;
-            icon(g, id, point.x(), point.y(), size, alpha);
-            int color = p.symbol().map(m -> m.color).orElse(p.kind().color);
+            int color = PartyColors.of(p.senderId());
+            icon(g, id, point.x(), point.y(), color, alpha);
             if (!point.onScreen()) arrow(g, point, color, alpha);
             String distance = Math.round(camera.distanceTo(pos)) + "m";
             name =
                     mc.font.plainSubstrByWidth(
                             name,
-                            Math.min(120, g.guiWidth() - mc.font.width(" · " + distance) - 8));
+                            Math.min(120, g.guiWidth() - mc.font.width(" · " + distance) - 12));
             String text = name.isBlank() ? distance : name + " · " + distance;
             int w = mc.font.width(text),
-                    x = Mth.clamp(Math.round(point.x()) - w / 2, 3, g.guiWidth() - w - 3);
+                    x = Mth.clamp(Math.round(point.x()) - w / 2 - 1, 5, g.guiWidth() - w - 7);
             int y =
                     Math.round(point.y())
-                            + (bottom || point.y() > g.guiHeight() - 36 ? -21 : size / 2 + 2);
-            g.fill(x - 2, y - 1, x + w + 2, y + 9, (int) (alpha * 170) << 24);
+                            + (bottom || point.y() > g.guiHeight() - 36 ? -21 : 10);
+            g.fill(x - 2, y - 1, x, y + 9, ((int) (alpha * 255) << 24) | (color & 0xffffff));
+            g.fill(x, y - 1, x + w + 4, y + 9, (int) (alpha * 170) << 24);
             if (alpha > .02f)
-                g.drawString(mc.font, text, x, y, ((int) (alpha * 255) << 24) | 0xffffff);
+                g.drawString(mc.font, text, x + 2, y, ((int) (alpha * 255) << 24) | 0xffffff);
         }
     }
 

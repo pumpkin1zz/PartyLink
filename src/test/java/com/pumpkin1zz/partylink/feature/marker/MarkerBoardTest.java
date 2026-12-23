@@ -17,19 +17,29 @@ class MarkerBoardTest {
 
     @Test
     void transferReplaceCancel() {
-        board.toggle(ONE, a);
-        board.toggle(ONE, b);
-        assertEquals(List.of(new MarkerBoard.EntityMarkEntry(ONE, b)), board.marks());
-        board.toggle(STOP, b);
-        assertEquals(List.of(new MarkerBoard.EntityMarkEntry(STOP, b)), board.marks());
-        board.toggle(STOP, b);
+        board.toggle(ONE, a, me);
+        board.toggle(ONE, b, me);
+        assertEquals(List.of(new MarkerBoard.EntityMarkEntry(ONE, b, me)), board.marks());
+        board.toggle(STOP, b, me);
+        assertEquals(List.of(new MarkerBoard.EntityMarkEntry(STOP, b, me)), board.marks());
+        board.toggle(STOP, b, me);
         assertTrue(board.empty());
     }
 
     @Test
+    void crossOwnerCancelAndReplace() {
+        board.toggle(ONE, a, me);
+        board.toggle(ONE, a, other);
+        assertTrue(board.empty());
+        board.toggle(ONE, a, me);
+        board.toggle(TWO, a, other);
+        assertEquals(List.of(new MarkerBoard.EntityMarkEntry(TWO, a, other)), board.marks());
+    }
+
+    @Test
     void clearOneOrAll() {
-        board.toggle(TWO, a);
-        board.toggle(THREE, b);
+        board.toggle(TWO, a, me);
+        board.toggle(THREE, b, other);
         send(me, ground, 0);
         send(other, ground, 0);
         board.clear(me, 1);
@@ -38,7 +48,7 @@ class MarkerBoardTest {
         board.clear(me, 1);
         assertTrue(board.marks().isEmpty());
         assertEquals(other, board.pings().getFirst().senderId());
-        board.toggle(STAR, b);
+        board.toggle(STAR, b, me);
         board.clear(other, -1);
         assertTrue(board.empty());
     }
@@ -88,8 +98,8 @@ class MarkerBoardTest {
     void lifecycle() {
         send(me, a, 0);
         send(other, ground, 0);
-        board.toggle(ONE, a);
-        board.toggle(TWO, b);
+        board.toggle(ONE, a, me);
+        board.toggle(TWO, b, other);
         assertTrue(board.prune(100, a::equals));
         assertEquals(1, board.marks().size());
         assertEquals(1, board.pings().size());

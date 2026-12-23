@@ -1,5 +1,7 @@
 package com.pumpkin1zz.partylink.feature.marker;
 
+import com.pumpkin1zz.partylink.api.PartyColors;
+
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
@@ -11,7 +13,7 @@ import java.util.*;
 import java.util.function.BooleanSupplier;
 
 /**
- * 从正上方顺时针划分六个扇区。中心松手取消，点击与松键共用同一命中判定。
+ * 从正上方顺时针划分六个扇区。中心与底部取消槽松手或点击均仅关闭轮盘。
  */
 public final class MarkerWheelScreen extends Screen {
     private static final List<TargetMark> SYMBOLS =
@@ -23,21 +25,19 @@ public final class MarkerWheelScreen extends Screen {
                     TargetMark.STOP);
     private final LockedTarget target;
     private final KeyMapping key;
-    private final BooleanSupplier held, inParty, hasEntries;
+    private final BooleanSupplier held, inParty;
     private int hover = -1;
 
     public MarkerWheelScreen(
             LockedTarget target,
             KeyMapping key,
             BooleanSupplier held,
-            BooleanSupplier inParty,
-            BooleanSupplier hasEntries) {
+            BooleanSupplier inParty) {
         super(target.title());
         this.target = target;
         this.key = key;
         this.held = held;
         this.inParty = inParty;
-        this.hasEntries = hasEntries;
     }
 
     @Override
@@ -49,7 +49,7 @@ public final class MarkerWheelScreen extends Screen {
     public void renderBackground(GuiGraphics g, int x, int y, float dt) {}
 
     private boolean enabled(int slot) {
-        return slot == 3 ? target.entityId() >= 0 || hasEntries.getAsBoolean() : !target.empty();
+        return slot == 3 || !target.empty();
     }
 
     private int slot(double x, double y) {
@@ -60,17 +60,12 @@ public final class MarkerWheelScreen extends Screen {
     }
 
     private void submit(int s) {
-        if (s >= 0 && inParty.getAsBoolean() && enabled(s)) {
-            if (s == 3)
+        if (s >= 0 && s != 3 && inParty.getAsBoolean() && enabled(s)) {
+            var mark = Optional.of(SYMBOLS.get(s > 3 ? s - 1 : s));
+            if (target.entityId() >= 0)
                 PacketDistributor.sendToServer(
-                        new SetTargetMarkC2S(Optional.empty(), target.entityId(), true));
-            else {
-                var mark = Optional.of(SYMBOLS.get(s > 3 ? s - 1 : s));
-                if (target.entityId() >= 0)
-                    PacketDistributor.sendToServer(
-                            new SetTargetMarkC2S(mark, target.entityId(), false));
-                else PacketDistributor.sendToServer(target.ping(mark));
-            }
+                        new SetTargetMarkC2S(mark, target.entityId(), false));
+            else PacketDistributor.sendToServer(target.ping(mark));
         }
         onClose();
     }
@@ -138,28 +133,26 @@ public final class MarkerWheelScreen extends Screen {
             arc(g, a, .494, 43, 84, i == hover ? 0xff506277 : 0xff202732);
         }
         g.flush();
+        int color = PartyColors.of(minecraft.player.getUUID());
         for (int i = 0; i < 6; i++) {
             double a = i * Math.PI / 3;
             int x = (int) Math.round(63 * Math.sin(a)), y = (int) Math.round(-63 * Math.cos(a));
             if (i == 3)
                 g.drawCenteredString(
                         font,
-                        Component.translatable(
-                                target.entityId() >= 0
-                                        ? "rps.marker.clear"
-                                        : "rps.marker.clear_all"),
+                        Component.translatable("rps.marker.cancel"),
                         x,
                         y - 4,
-                        enabled(i) ? 0xffffffff : 0xff858993);
+                        0xffffffff);
             else {
-                if (!enabled(i)) g.setColor(.45f, .45f, .45f, .55f);
-                g.blitSprite(
+                boolean active = enabled(i);
+                MarkerOverlayLayer.icon(
+                        g,
                         MarkerOverlayLayer.sprite(SYMBOLS.get(i > 3 ? i - 1 : i)),
-                        x - 8,
-                        y - 8,
-                        16,
-                        16);
-                g.setColor(1, 1, 1, 1);
+                        x,
+                        y,
+                        active ? color : 0xff737373,
+                        active ? 1 : .55f);
             }
         }
         float scale = Math.min(1, 72f / Math.max(1, font.width(title)));

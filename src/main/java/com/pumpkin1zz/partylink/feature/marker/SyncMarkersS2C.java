@@ -21,7 +21,8 @@ public record SyncMarkersS2C(List<MarkDto> marks, List<PingDto> pings)
         return TYPE;
     }
 
-    public record MarkDto(TargetMark mark, String dimension, int entityId, UUID uuid) {}
+    public record MarkDto(
+            TargetMark mark, UUID ownerId, String dimension, int entityId, UUID uuid) {}
 
     public record PingDto(
             UUID senderId,
@@ -50,6 +51,7 @@ public record SyncMarkersS2C(List<MarkDto> marks, List<PingDto> pings)
                                 m ->
                                         new MarkDto(
                                                 m.mark(),
+                                                m.ownerId(),
                                                 m.target().dimension(),
                                                 m.target().entityId(),
                                                 m.target().uuid()))
@@ -76,6 +78,7 @@ public record SyncMarkersS2C(List<MarkDto> marks, List<PingDto> pings)
         b.writeVarInt(marks.size());
         for (var m : marks) {
             b.writeEnum(m.mark);
+            b.writeUUID(m.ownerId);
             b.writeUtf(m.dimension, 256);
             b.writeInt(m.entityId);
             b.writeUUID(m.uuid);
@@ -106,10 +109,11 @@ public record SyncMarkersS2C(List<MarkDto> marks, List<PingDto> pings)
         List<MarkDto> marks = new ArrayList<>();
         for (int i = bounded(b, 5); i > 0; i--) {
             var m = mark(b);
+            var owner = b.readUUID();
             var d = dimension(b);
             int id = b.readInt();
             require(id >= 0);
-            marks.add(new MarkDto(m, d, id, b.readUUID()));
+            marks.add(new MarkDto(m, owner, d, id, b.readUUID()));
         }
         List<PingDto> pings = new ArrayList<>();
         for (int i = bounded(b, 16); i > 0; i--) {

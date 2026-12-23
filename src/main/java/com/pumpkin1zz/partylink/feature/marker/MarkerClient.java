@@ -72,10 +72,8 @@ public final class MarkerClient {
         }
         if (locked == null) return;
         if (now - pressed >= 200) {
-            if (!locked.empty() || overlay.hasMarks())
-                mc.setScreen(
-                        new MarkerWheelScreen(
-                                locked, key, this::held, inParty, overlay::hasEntries));
+            if (!locked.empty())
+                mc.setScreen(new MarkerWheelScreen(locked, key, this::held, inParty));
             locked = null;
         } else if (!key.isDown()) {
             if (!locked.empty()) PacketDistributor.sendToServer(locked.ping(Optional.empty()));
