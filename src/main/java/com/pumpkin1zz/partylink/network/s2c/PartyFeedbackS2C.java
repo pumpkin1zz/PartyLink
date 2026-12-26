@@ -6,14 +6,14 @@ import com.pumpkin1zz.partylink.network.dto.*;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 import java.util.*;
 
 public record PartyFeedbackS2C(String translationKey, boolean error)
         implements CustomPacketPayload {
     public static final Type<PartyFeedbackS2C> TYPE =
-            new Type<>(ResourceLocation.fromNamespaceAndPath("rps", "feedback"));
+            new Type<>(Identifier.fromNamespaceAndPath("rps", "feedback"));
     public static final StreamCodec<FriendlyByteBuf, PartyFeedbackS2C> CODEC =
             StreamCodec.of(
                     (b, v) -> {

@@ -1,5 +1,5 @@
 package com.pumpkin1zz.partylink.api.client;
 
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
-public record ResourceBarView(ResourceLocation id, float current, float max, int colorRgb) {}
+public record ResourceBarView(Identifier id, float current, float max, int colorRgb) {}

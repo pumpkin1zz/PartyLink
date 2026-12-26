@@ -5,14 +5,14 @@ import static com.pumpkin1zz.partylink.feature.marker.MarkerWire.*;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 import java.util.*;
 
 public record SetTargetMarkC2S(Optional<TargetMark> mark, int entityId, boolean clear)
         implements CustomPacketPayload {
     public static final Type<SetTargetMarkC2S> TYPE =
-            new Type<>(ResourceLocation.fromNamespaceAndPath("rps", "marker_mark"));
+            new Type<>(Identifier.fromNamespaceAndPath("rps", "marker_mark"));
     public static final StreamCodec<FriendlyByteBuf, SetTargetMarkC2S> CODEC =
             StreamCodec.ofMember(SetTargetMarkC2S::write, SetTargetMarkC2S::read);
 

@@ -1,6 +1,6 @@
 package com.pumpkin1zz.partylink.config;
 
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.neoforged.neoforge.common.ModConfigSpec;
 
 import java.util.List;
@@ -31,6 +31,6 @@ public final class ClientConfig {
     public static final ModConfigSpec.DoubleValue scale = B.defineInRange("scale", 1.0, 0.5, 1.5);
     public static final ModConfigSpec.ConfigValue<List<? extends String>> resourceBarOrder =
             B.defineListAllowEmpty("resourceBarOrder", List::of, () -> "",
-                    v -> v instanceof String s && ResourceLocation.tryParse(s) != null);
+                    v -> v instanceof String s && Identifier.tryParse(s) != null);
     public static final ModConfigSpec SPEC = B.build();
 }

@@ -6,7 +6,7 @@ import com.pumpkin1zz.partylink.network.dto.TelemetryDto.*;
 import io.netty.handler.codec.DecoderException;
 
 import net.minecraft.network.FriendlyByteBuf;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 import java.util.*;
 import java.util.function.Function;
@@ -39,8 +39,8 @@ public final class PartyWire {
         return value;
     }
 
-    private static ResourceLocation resource(FriendlyByteBuf b) {
-        var id = ResourceLocation.tryParse(b.readUtf(256));
+    private static Identifier resource(FriendlyByteBuf b) {
+        var id = Identifier.tryParse(b.readUtf(256));
         check(id != null);
         return id;
     }
@@ -126,7 +126,7 @@ public final class PartyWire {
     }
 
     private static void writeContent(FriendlyByteBuf b, List<Effect> effects, List<Bar> bars,
-            Optional<ResourceLocation> badge, Optional<ResourceLocation> portrait) {
+            Optional<Identifier> badge, Optional<Identifier> portrait) {
         b.writeCollection(effects, (buf, e) -> buf.writeUtf(e.id().toString(), 256)
                 .writeVarInt(e.amplifier()).writeVarInt(e.ticks()).writeBoolean(e.harmful()));
         b.writeCollection(bars, (buf, r) -> {
@@ -162,7 +162,7 @@ public final class PartyWire {
         });
     }
 
-    private static Optional<ResourceLocation> sprite(FriendlyByteBuf b) {
+    private static Optional<Identifier> sprite(FriendlyByteBuf b) {
         return flag(b) ? Optional.of(resource(b)) : Optional.empty();
     }
 

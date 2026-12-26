@@ -6,7 +6,7 @@ import com.pumpkin1zz.partylink.core.BarOrder;
 import com.pumpkin1zz.partylink.network.dto.TelemetryDto.*;
 import com.pumpkin1zz.partylink.network.dto.TelemetryDto;
 
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.effect.MobEffectCategory;
 
@@ -31,8 +31,8 @@ public final class PartyTelemetryTracker {
         this.providers = providers;
         this.badges = badges.stream().sorted(Comparator.comparingInt(MemberBadgeProvider::priority).reversed()).toList();
         this.portraits = portraits.stream().sorted(Comparator.comparingInt(MemberPortraitProvider::priority).reversed()).toList();
-        var nodes = new ArrayList<BarOrder.Node<ResourceLocation>>();
-        var byId = new HashMap<ResourceLocation, List<MemberResourceProvider>>();
+        var nodes = new ArrayList<BarOrder.Node<Identifier>>();
+        var byId = new HashMap<Identifier, List<MemberResourceProvider>>();
         for (var id : PartyBarIds.BUILT_INS) {
             nodes.add(new BarOrder.Node<>(id, 0, nodes.size(), null, false));
         }
@@ -59,7 +59,7 @@ public final class PartyTelemetryTracker {
         return Optional.ofNullable(sent.get(id)).map(MemberTelemetrySnapshot::view);
     }
 
-    private static boolean validId(ResourceLocation id) {
+    private static boolean validId(Identifier id) {
         return id != null && id.toString().length() <= 256;
     }
 
@@ -81,7 +81,7 @@ public final class PartyTelemetryTracker {
         return result;
     }
 
-    Optional<ResourceLocation> portrait(ServerPlayer player) {
+    Optional<Identifier> portrait(ServerPlayer player) {
         return portraits.stream().map(p -> p.resolvePortrait(player))
                 .filter(PartyTelemetryTracker::validId).findFirst();
     }
@@ -111,7 +111,7 @@ public final class PartyTelemetryTracker {
                 unit.badge().filter(PartyTelemetryTracker::validId), effects, bars));
     }
 
-    Optional<ResourceLocation> badge(ServerPlayer player) {
+    Optional<Identifier> badge(ServerPlayer player) {
         return badges.stream()
                 .map(b -> b.resolveBadgeSprite(player))
                 .filter(PartyTelemetryTracker::validId)
@@ -128,7 +128,7 @@ public final class PartyTelemetryTracker {
                         .map(
                                 e ->
                                         new Effect(
-                                                e.getEffect().unwrapKey().orElseThrow().location(),
+                                                e.getEffect().unwrapKey().orElseThrow().identifier(),
                                                 e.getAmplifier(),
                                                 e.getDuration(),
                                                 e.getEffect().value().getCategory()
@@ -151,7 +151,7 @@ public final class PartyTelemetryTracker {
                         player.isAlive(),
                         Math.clamp(player.getFoodData().getFoodLevel(), 0, 20),
                         Math.clamp(player.getArmorValue(), 0, 30),
-                        player.level().dimension().location(),
+                        player.level().dimension().identifier(),
                         player.getBlockX(),
                         player.getBlockY(),
                         player.getBlockZ(),

@@ -39,7 +39,7 @@ public record LockedTarget(int entityId, Vec3 point, BlockPos block, Component t
         if (block instanceof BlockHitResult b && b.getType() == HitResult.Type.BLOCK) {
             return new LockedTarget(
                     -1,
-                    end.add(Vec3.atLowerCornerOf(b.getDirection().getNormal()).scale(.15)),
+                    end.add(b.getDirection().getUnitVec3().scale(.15)),
                     b.getBlockPos(),
                     Component.literal(b.getBlockPos().toShortString()));
         }

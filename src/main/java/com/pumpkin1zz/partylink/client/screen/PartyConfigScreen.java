@@ -1,17 +1,17 @@
 package com.pumpkin1zz.partylink.client.screen;
 
-import com.mojang.blaze3d.systems.RenderSystem;
+import net.minecraft.client.renderer.RenderPipelines;
 import com.pumpkin1zz.partylink.client.hud.PartyListHudLayer;
 import com.pumpkin1zz.partylink.client.state.ClientPartyCache;
 import com.pumpkin1zz.partylink.config.ClientConfig;
 import com.pumpkin1zz.partylink.config.ServerConfig;
 
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 import java.util.*;
 import java.util.function.IntConsumer;
@@ -136,7 +136,7 @@ public final class PartyConfigScreen extends PartyScreen {
         footer.place(left, height - footer.height(), column);
     }
 
-    public void renderBackground(GuiGraphics g, int mx, int my, float tick) {
+    public void extractBackground(GuiGraphicsExtractor g, int mx, int my, float tick) {
         background(g, mx, my, tick, header.height());
         boxes.forEach(box -> box.draw(g));
     }
@@ -189,21 +189,20 @@ public final class PartyConfigScreen extends PartyScreen {
             selected = server == page;
         }
 
-        protected void renderWidget(GuiGraphics g, int mx, int my, float tick) {
+        @Override
+        protected void extractContents(GuiGraphicsExtractor g, int mx, int my, float tick) {
             String sprite =
                     "widget/tab"
                             + (selected ? "_selected" : "")
                             + (isHoveredOrFocused() ? "_highlighted" : "");
-            RenderSystem.enableBlend();
-            g.blitSprite(
-                    ResourceLocation.withDefaultNamespace(sprite),
+            g.blitSprite(RenderPipelines.GUI_TEXTURED,
+                    Identifier.withDefaultNamespace(sprite),
                     getX(),
                     getY(),
                     getWidth(),
                     getHeight());
-            RenderSystem.disableBlend();
             int center = getX() + getWidth() / 2;
-            g.drawCenteredString(
+            g.centeredText(
                     font, getMessage(), center, getY() + (selected ? 6 : 9), 0xffffffff);
             if (selected) {
                 int half = font.width(getMessage()) / 2;
@@ -222,8 +221,8 @@ public final class PartyConfigScreen extends PartyScreen {
             addRenderableWidget(new PageTab(x + width / 2, true));
         }
 
-        public void draw(GuiGraphics g) {
-            g.drawCenteredString(font, title, x + width / 2, 7, 0xffffffff);
+        public void draw(GuiGraphicsExtractor g) {
+            g.centeredText(font, title, x + width / 2, 7, 0xffffffff);
         }
     }
 
@@ -470,13 +469,13 @@ public final class PartyConfigScreen extends PartyScreen {
             }
         }
 
-        public void draw(GuiGraphics g) {
+        public void draw(GuiGraphicsExtractor g) {
             if (rows.isEmpty()) {
                 g.fill(x, y, x + width, y + space, 0x38000000);
-                g.drawCenteredString(font, text("bound"), x + width / 2, y + 26, 0xffffffff);
-                g.drawCenteredString(font, text("local"), x + width / 2, y + 46, 0xffedf1fa);
-                g.drawCenteredString(font, text("remote"), x + width / 2, y + 61, 0xffbbc4d2);
-                g.drawCenteredString(
+                g.centeredText(font, text("bound"), x + width / 2, y + 26, 0xffffffff);
+                g.centeredText(font, text("local"), x + width / 2, y + 46, 0xffedf1fa);
+                g.centeredText(font, text("remote"), x + width / 2, y + 61, 0xffbbc4d2);
+                g.centeredText(
                         font, "config/rps-server.toml", x + width / 2, y + 78, 0xffeeeeee);
                 return;
             }
@@ -484,12 +483,12 @@ public final class PartyConfigScreen extends PartyScreen {
             for (int i = offset; i < end; i++) {
                 var row = rows.get(i);
                 if (!row.section.isEmpty()) {
-                    g.drawString(font, text(row.section), x + 3, line + 1, 0xffffffff);
+                    g.text(font, text(row.section), x + 3, line + 1, 0xffffffff);
                     line += SECTION;
                 }
                 card(g, x, line, width, 28);
-                g.drawString(font, text(row.key), x + 7, line + 4, 0xffffffff);
-                g.drawString(font, row.description.get(), x + 7, line + 16, 0xffc2c2c2);
+                g.text(font, text(row.key), x + 7, line + 4, 0xffffffff);
+                g.text(font, row.description.get(), x + 7, line + 16, 0xffc2c2c2);
                 line += ROW;
             }
             if (last > 0) {
@@ -544,6 +543,6 @@ public final class PartyConfigScreen extends PartyScreen {
                     });
         }
 
-        public void draw(GuiGraphics g) {}
+        public void draw(GuiGraphicsExtractor g) {}
     }
 }

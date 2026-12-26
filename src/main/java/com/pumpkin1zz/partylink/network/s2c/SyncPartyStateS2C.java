@@ -7,7 +7,7 @@ import com.pumpkin1zz.partylink.network.dto.*;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 import java.util.*;
 
@@ -18,7 +18,7 @@ public record SyncPartyStateS2C(
         boolean memberInvites)
         implements CustomPacketPayload {
     public static final Type<SyncPartyStateS2C> TYPE =
-            new Type<>(ResourceLocation.fromNamespaceAndPath("rps", "state"));
+            new Type<>(Identifier.fromNamespaceAndPath("rps", "state"));
     public static final StreamCodec<FriendlyByteBuf, SyncPartyStateS2C> CODEC =
             StreamCodec.of(
                     (b, v) -> {

@@ -8,9 +8,10 @@ import com.pumpkin1zz.partylink.config.ClientConfig;
 import com.pumpkin1zz.partylink.feature.friendlyfire.FriendlyFireClient;
 import com.pumpkin1zz.partylink.feature.friendlyfire.FriendlyFireModule;
 import com.pumpkin1zz.partylink.feature.marker.MarkerClient;
-import com.pumpkin1zz.partylink.network.PartyNetwork;
+import com.pumpkin1zz.partylink.network.s2c.*;
+import net.neoforged.neoforge.client.network.event.RegisterClientPayloadHandlersEvent;
 
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
@@ -32,27 +33,36 @@ import java.util.List;
 public class PartyLinkClient {
     public PartyLinkClient(ModContainer container, IEventBus bus) {
         var cache = new ClientPartyCache();
-        PartyNetwork.receiveWith(cache::receive);
+        bus.addListener((RegisterClientPayloadHandlersEvent event) -> {
+            event.register(SyncPartyStateS2C.TYPE, (v, c) -> cache.receive(v));
+            event.register(SyncTelemetryDeltaS2C.TYPE, (v, c) -> cache.receive(v));
+            event.register(SyncPendingInvitesS2C.TYPE, (v, c) -> cache.receive(v));
+            event.register(PartyFeedbackS2C.TYPE, (v, c) -> cache.receive(v));
+        });
         bus.addListener(
                 (RegisterGuiLayersEvent e) ->
                         e.registerBelow(
                                 VanillaGuiLayers.CHAT,
-                                ResourceLocation.fromNamespaceAndPath("rps", "party_list"),
+                                Identifier.fromNamespaceAndPath("rps", "party_list"),
                                 new PartyListHudLayer(cache)));
-        bus.addListener((RegisterKeyMappingsEvent e) -> e.register(PartyKeyMappings.OPEN));
         var game = NeoForge.EVENT_BUS;
+        var fire = new FriendlyFireClient();
+        var keys = new PartyKeyMappings(cache, List.of(fire));
         var marker = new MarkerClient(() -> cache.party().isPresent());
         game.register(marker);
-        bus.addListener((RegisterKeyMappingsEvent e) -> e.register(marker.key));
+        bus.addListener((RegisterKeyMappingsEvent e) -> {
+            e.registerCategory(PartyKeyMappings.CATEGORY);
+            e.register(keys.open());
+            e.register(marker.key);
+        });
         bus.addListener(
                 (RegisterGuiLayersEvent e) ->
                         e.registerBelow(
                                 VanillaGuiLayers.CHAT,
-                                ResourceLocation.fromNamespaceAndPath("rps", "party_markers"),
+                                Identifier.fromNamespaceAndPath("rps", "party_markers"),
                                 marker.overlay));
-        var fire = new FriendlyFireClient();
         game.addListener((FriendlyFireModule.Received e) -> fire.receive(e.allowed));
-        game.addListener(new PartyKeyMappings(cache, List.of(fire))::tick);
+        game.addListener(keys::tick);
         game.addListener(
                 (ClientPlayerNetworkEvent.LoggingOut e) -> {
                     cache.clear();

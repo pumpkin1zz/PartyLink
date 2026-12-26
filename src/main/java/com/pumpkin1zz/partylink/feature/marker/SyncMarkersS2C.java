@@ -5,14 +5,14 @@ import static com.pumpkin1zz.partylink.feature.marker.MarkerWire.*;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 import java.util.*;
 
 public record SyncMarkersS2C(List<MarkDto> marks, List<PingDto> pings)
         implements CustomPacketPayload {
     public static final Type<SyncMarkersS2C> TYPE =
-            new Type<>(ResourceLocation.fromNamespaceAndPath("rps", "marker_sync"));
+            new Type<>(Identifier.fromNamespaceAndPath("rps", "marker_sync"));
     public static final StreamCodec<FriendlyByteBuf, SyncMarkersS2C> CODEC =
             StreamCodec.ofMember(SyncMarkersS2C::write, SyncMarkersS2C::read);
 
@@ -101,7 +101,7 @@ public record SyncMarkersS2C(List<MarkDto> marks, List<PingDto> pings)
 
     private static String dimension(FriendlyByteBuf b) {
         String s = b.readUtf(256);
-        require(ResourceLocation.tryParse(s) != null);
+        require(Identifier.tryParse(s) != null);
         return s;
     }
 

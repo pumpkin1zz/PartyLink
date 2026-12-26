@@ -7,7 +7,7 @@ import com.pumpkin1zz.partylink.api.event.PartyEvents;
 import com.pumpkin1zz.partylink.api.view.PartyView;
 import com.pumpkin1zz.partylink.core.model.PartyId;
 
-import net.minecraft.Util;
+import net.minecraft.util.Util;
 import net.minecraft.core.SectionPos;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -72,7 +72,7 @@ public final class MarkerModule {
     }
 
     private LivingEntity resolve(ServerPlayer p, int id) {
-        var e = p.serverLevel().getEntity(id);
+        var e = p.level().getEntity(id);
         return e instanceof LivingEntity living
                         && living != p
                         && living.isAlive()
@@ -82,7 +82,7 @@ public final class MarkerModule {
     }
 
     private MarkerBoard.Target target(ServerPlayer p, LivingEntity entity) {
-        String dim = p.level().dimension().location().toString();
+        String dim = p.level().dimension().identifier().toString();
         return entity == null
                 ? new MarkerBoard.Target(dim, -1, null)
                 : new MarkerBoard.Target(dim, entity.getId(), entity.getUUID());
@@ -107,7 +107,7 @@ public final class MarkerModule {
             pos = new Vec3(msg.x(), msg.y(), msg.z());
             // 展示点可能在方块外侧的空气中。只接受紧邻该点且区块已加载的原始命中方块。
             var block = msg.block();
-            var world = p.serverLevel();
+            var world = p.level();
             if (!(p.distanceToSqr(pos) <= LockedTarget.RANGE * LockedTarget.RANGE)
                     || !world.isInWorldBounds(block)
                     || new AABB(block).distanceToSqr(pos) > .16 * .16
@@ -251,7 +251,7 @@ public final class MarkerModule {
 
     @SubscribeEvent
     public void death(LivingDeathEvent e) {
-        if (!e.getEntity().level().isClientSide)
+        if (!e.getEntity().level().isClientSide())
             prune(t -> e.getEntity().getUUID().equals(t.uuid()));
     }
 
@@ -261,7 +261,7 @@ public final class MarkerModule {
         prune(
                 t -> {
                     for (var level : server.getAllLevels()) {
-                        if (level.dimension().location().toString().equals(t.dimension())) {
+                        if (level.dimension().identifier().toString().equals(t.dimension())) {
                             var entity = level.getEntity(t.entityId());
                             return entity == null
                                     || !entity.isAlive()

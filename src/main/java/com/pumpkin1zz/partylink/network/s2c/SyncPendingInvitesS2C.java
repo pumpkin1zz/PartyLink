@@ -7,13 +7,13 @@ import com.pumpkin1zz.partylink.network.dto.*;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 import java.util.*;
 
 public record SyncPendingInvitesS2C(List<InviteDto> invites) implements CustomPacketPayload {
     public static final Type<SyncPendingInvitesS2C> TYPE =
-            new Type<>(ResourceLocation.fromNamespaceAndPath("rps", "invites"));
+            new Type<>(Identifier.fromNamespaceAndPath("rps", "invites"));
     public static final StreamCodec<FriendlyByteBuf, SyncPendingInvitesS2C> CODEC =
             StreamCodec.of(
                     (b, v) -> {

@@ -27,14 +27,13 @@ base {
     archivesName = mod_id
 }
 
-java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+java.toolchain.languageVersion = JavaLanguageVersion.of(25)
 
 sourceSets.test {
     compileClasspath += sourceSets.main.compileClasspath
     runtimeClasspath += sourceSets.main.runtimeClasspath
 }
 
-// 只在显式验收时把夹具挂到开发模组，正式 jar 始终只打包 main。
 def verifyParty = providers.gradleProperty('verifyParty').isPresent()
 if (verifyParty) {
     def worldName = providers.gradleProperty('verifyParty').get()
@@ -47,6 +46,17 @@ if (verifyParty) {
         from(world) { exclude 'session.lock' }
         into layout.buildDirectory.dir('party-client/saves/PartyVerification')
         outputs.upToDateWhen { false }
+        doLast {
+            def clientDir = layout.buildDirectory.dir('party-client').get().asFile
+            new File(clientDir, 'config').mkdirs()
+            new File(clientDir, 'config/fml.toml').text = 'earlyWindowControl = false\n'
+            new File(clientDir, 'options.txt').text = '''lang:zh_cn
+onboardAccessibility:false
+pauseOnLostFocus:false
+soundCategory_master:0.0
+tutorialStep:none
+'''
+        }
     }
     tasks.matching { it.name == 'runClient' }.configureEach { dependsOn prepareWorld }
     sourceSets {
@@ -60,17 +70,11 @@ if (verifyParty) {
 neoForge {
     version = project.neo_version
 
-    parchment {
-        mappingsVersion = project.parchment_mappings_version
-        minecraftVersion = project.parchment_minecraft_version
-    }
-
     runs {
         client {
             client()
             if (verifyParty) {
                 gameDirectory = file('build/party-client')
-                programArguments.addAll '--mixin.config', 'rps.clienttest.mixins.json'
                 programArguments.addAll '--width', '1100', '--height', '680'
                 systemProperty 'rps.clientTest', 'persistence'
                 systemProperty 'rps.screenshots', file('run/screenshots/verify').absolutePath
@@ -104,7 +108,11 @@ neoForge {
     mods {
         "${mod_id}" {
             sourceSet(sourceSets.main)
-            if (verifyParty) sourceSet(sourceSets.clientTest)
+        }
+        if (verifyParty) {
+            rps_clienttest {
+                sourceSet(sourceSets.clientTest)
+            }
         }
     }
 }

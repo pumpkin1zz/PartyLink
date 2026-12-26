@@ -1,9 +1,9 @@
 <div align="center">
   <img src="src/main/resources/logo.png" alt="PartyLink Logo" width="160" />
   <h1>PartyLink (RPG Party System)</h1>
-  <p><strong>An FFXIV-inspired RPG party mod for Minecraft 1.21.1 (NeoForge).</strong></p>
+  <p><strong>An FFXIV-inspired RPG party mod for Minecraft 26.1.2 (NeoForge).</strong></p>
   <p>
-    <code>Minecraft 1.21.1</code> · <code>NeoForge 21.1</code> · <code>Java 21</code> · <code>Mod ID: rps</code> · <code>MIT License</code>
+    <code>Minecraft 26.1.2</code> · <code>NeoForge 26.1.2.130</code> · <code>Java 25</code> · <code>Mod ID: rps</code> · <code>MIT License</code>
   </p>
   <p>
     <a href="#english">English</a> · <a href="#简体中文">简体中文</a>
@@ -14,7 +14,7 @@
 
 ## English
 
-**PartyLink** (`mod_id: rps`) is an FFXIV-inspired RPG party mod for Minecraft `1.21.1` (NeoForge).
+**PartyLink** (`mod_id: rps`) is an FFXIV-inspired RPG party mod for Minecraft `26.1.2` (NeoForge).
 
 ### Controls
 
@@ -56,12 +56,19 @@ All keybindings can be rebound in Minecraft's standard **Controls → PartyLink*
 // Query party membership (server thread)
 boolean allied = PartyApi.areInSameParty(server, playerA, playerB);
 
-// Deterministic player signature color (MC 1.21.6 LocatorBar compatible)
+// Deterministic player signature color
 int argb = PartyColors.of(playerId);
 
 // Register custom HUD resource bar (e.g., mana / stamina) or role badge
-PartyApi.registerResourceProvider(myManaProvider);
+PartyApi.registerResourceBelow(PartyBarIds.HEALTH, myManaProvider);
 PartyApi.registerBadgeProvider(myRoleBadgeProvider);
+```
+
+On the physical client, use the same `Identifier` as the provider. Custom renderers receive a `GuiGraphicsExtractor` during GUI extraction.
+
+```java
+Identifier mana = Identifier.parse("example:mana");
+PartyClientApi.registerResourceRenderer(mana, ResourceBarRenderer.solid());
 ```
 
 ### License
@@ -72,7 +79,7 @@ Licensed under the [MIT License](LICENSE).
 
 ## 简体中文
 
-**PartyLink（RPG Party System，Mod ID：`rps`）** 是一款灵感来自《最终幻想14》的 Minecraft `1.21.1`（NeoForge）RPG 组队模组。
+**PartyLink（RPG Party System，Mod ID：`rps`）** 是一款灵感来自《最终幻想14》的 Minecraft `26.1.2`（NeoForge）RPG 组队模组。
 
 ### 快捷键
 
@@ -107,6 +114,14 @@ Licensed under the [MIT License](LICENSE).
 
 - **客户端个人设置（`config/rps-client.toml`）**：启用小队 HUD、显示自己、自己置顶、显示离线队员、显示头像、显示饥饿值、显示盔甲值、状态效果模式（全部 / 仅负面 / 关闭）、HUD 位置锚点与缩放倍率（`50%–150%`）。
 - **服务端全局规则（`config/rps-server.toml`）**：队伍人数上限（`2–16`，默认 `8`）、邀请有效期（默认 `60s`）、允许普通队员邀请（默认关闭）、新队伍默认友伤（默认禁止）、遥测采样间隔（默认 `4 tick`）。
+
+### 开发与验收
+
+使用 Java 25、Gradle Wrapper 9.2.1 和 NeoForge 26.1.2.130 构建。Minecraft 版本限定为 26.1.2，NeoForge 最低版本为 26.1.2.71。
+
+- `.\gradlew.bat test jar --no-configuration-cache` 运行单测并生成 `build/libs/rps-1.1.0.jar`。
+- `.\gradlew.bat runClient "-PverifyParty=新的世界" --no-configuration-cache` 将 `run/saves/新的世界` 复制到 `build/party-client` 后运行隔离测试，截图写入 `run/screenshots/verify`。测试模组仅在指定该参数时加载。
+- 升级旧世界时，首次加载会读取原有的 `data/rps_parties.dat` 和 `data/rps_friendly_fire.dat`，后续通过 `data/rps/` 下的新档案保存。升级前请备份世界。
 
 ### 开源协议
 

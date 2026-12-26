@@ -3,7 +3,7 @@ package com.pumpkin1zz.partylink.feature.friendlyfire;
 import com.pumpkin1zz.partylink.client.screen.PartyRuleToggle;
 
 import net.minecraft.network.chat.Component;
-import net.neoforged.neoforge.network.PacketDistributor;
+import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 
 /**
  * 只在物理客户端装配。切换请求不预写状态，避免权限变化后显示未生效的规则。
@@ -34,6 +34,6 @@ public final class FriendlyFireClient implements PartyRuleToggle {
     }
 
     public void toggle() {
-        PacketDistributor.sendToServer(new SetFriendlyFireC2S(!allowed));
+        ClientPacketDistributor.sendToServer(new SetFriendlyFireC2S(!allowed));
     }
 }

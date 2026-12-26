@@ -6,7 +6,7 @@ import com.pumpkin1zz.partylink.config.ClientConfig;
 import com.pumpkin1zz.partylink.core.BarOrder;
 import com.pumpkin1zz.partylink.network.dto.TelemetryDto;
 
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 import java.util.*;
 
@@ -42,7 +42,7 @@ public final class HudBarAssembler {
     }
 
     private List<HudBarEntry> ordered() {
-        var order = ClientConfig.resourceBarOrder.get().stream().map(ResourceLocation::parse).toList();
+        var order = ClientConfig.resourceBarOrder.get().stream().map(Identifier::parse).toList();
         return BarOrder.applyOverride(entries, HudBarEntry::id, order);
     }
 

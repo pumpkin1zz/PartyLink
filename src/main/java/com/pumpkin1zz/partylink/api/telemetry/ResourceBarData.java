@@ -1,9 +1,9 @@
 package com.pumpkin1zz.partylink.api.telemetry;
 
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 public record ResourceBarData(
-        ResourceLocation id, float current, float max, int colorRgb, int displayOrder) {
+        Identifier id, float current, float max, int colorRgb, int displayOrder) {
     public static ResourceBarData health(float hp, float max) {
         return new ResourceBarData(PartyBarIds.HEALTH, hp, max, 0xff3030, 0);
     }

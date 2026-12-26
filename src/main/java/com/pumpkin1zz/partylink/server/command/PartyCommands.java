@@ -46,7 +46,7 @@ public record PartyCommands(Supplier<PartyServerRuntime> runtime) {
                                                     StringArgumentType.getString(c, "player"))));
             root.then(node);
         }
-        var admin = literal("admin").requires(s -> s.hasPermission(2));
+        var admin = literal("admin").requires(hasPermission(LEVEL_GAMEMASTERS));
         for (String key : List.of("transfer", "disband")) {
             var member = argument("member", StringArgumentType.word());
             member.suggests(

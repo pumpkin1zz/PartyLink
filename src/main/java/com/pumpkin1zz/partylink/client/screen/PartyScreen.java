@@ -1,8 +1,8 @@
 package com.pumpkin1zz.partylink.client.screen;
 
-import com.mojang.blaze3d.systems.RenderSystem;
+import net.minecraft.client.renderer.RenderPipelines;
 
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
@@ -17,13 +17,12 @@ abstract class PartyScreen extends Screen {
         super(title);
     }
 
-    protected void background(GuiGraphics g, int mx, int my, float tick, int header) {
-        super.renderBackground(g, mx, my, tick);
+    protected void background(GuiGraphicsExtractor g, int mx, int my, float tick, int header) {
+        super.extractBackground(g, mx, my, tick);
         mouseX = mx;
         mouseY = my;
         boolean menu = minecraft.level == null;
-        RenderSystem.enableBlend();
-        g.blit(
+        g.blit(RenderPipelines.GUI_TEXTURED,
                 menu ? HEADER_SEPARATOR : INWORLD_HEADER_SEPARATOR,
                 0,
                 header - 2,
@@ -33,7 +32,7 @@ abstract class PartyScreen extends Screen {
                 2,
                 32,
                 2);
-        g.blit(
+        g.blit(RenderPipelines.GUI_TEXTURED,
                 menu ? FOOTER_SEPARATOR : INWORLD_FOOTER_SEPARATOR,
                 0,
                 height - FOOTER,
@@ -43,10 +42,9 @@ abstract class PartyScreen extends Screen {
                 2,
                 32,
                 2);
-        RenderSystem.disableBlend();
     }
 
-    protected void card(GuiGraphics g, int x, int y, int w, int h) {
+    protected void card(GuiGraphicsExtractor g, int x, int y, int w, int h) {
         boolean hot = mouseX >= x && mouseX < x + w && mouseY >= y && mouseY < y + h;
         g.fill(x, y, x + w, y + h, hot ? 0x58000000 : 0x38000000);
         g.fill(x, y + h - 1, x + w, y + h, 0x1fffffff);

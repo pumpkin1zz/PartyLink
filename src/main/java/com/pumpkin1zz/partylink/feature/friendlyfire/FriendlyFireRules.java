@@ -1,5 +1,6 @@
 package com.pumpkin1zz.partylink.feature.friendlyfire;
 
+import com.pumpkin1zz.partylink.server.storage.PartyStorage;
 import com.pumpkin1zz.partylink.api.PartyApi;
 import com.pumpkin1zz.partylink.config.ServerConfig;
 import com.pumpkin1zz.partylink.core.PartyFailure;
@@ -19,9 +20,7 @@ public record FriendlyFireRules(MinecraftServer server, FriendlyFireSavedData da
     public static FriendlyFireRules open(MinecraftServer server) {
         return new FriendlyFireRules(
                 server,
-                server.overworld()
-                        .getDataStorage()
-                        .computeIfAbsent(FriendlyFireSavedData.FACTORY, "rps_friendly_fire"));
+                PartyStorage.open(server, FriendlyFireSavedData.TYPE));
     }
 
     public boolean allowed(UUID id) {

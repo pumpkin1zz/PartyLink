@@ -1,16 +1,17 @@
 package com.pumpkin1zz.partylink.client.state;
 
+import net.minecraft.world.entity.player.PlayerSkin;
 import com.pumpkin1zz.partylink.core.model.*;
 import com.pumpkin1zz.partylink.network.dto.*;
 import com.pumpkin1zz.partylink.network.s2c.*;
 
-import net.minecraft.Util;
+import net.minecraft.util.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.*;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.Entity;
 
 import java.util.*;
@@ -29,17 +30,17 @@ public final class ClientPartyCache {
         }
     }
 
-    private final Map<ResourceLocation, Entity> previews = new HashMap<>();
+    private final Map<Identifier, Entity> previews = new HashMap<>();
     private net.minecraft.client.multiplayer.ClientLevel previewLevel;
 
-    public Entity preview(ResourceLocation type) {
+    public Entity preview(Identifier type) {
         var level = Minecraft.getInstance().level;
         if (previewLevel != level) {
             previews.clear();
             previewLevel = level;
         }
         return previews.computeIfAbsent(type, id ->
-                BuiltInRegistries.ENTITY_TYPE.getOptional(id).map(t -> t.create(level)).orElse(null));
+                BuiltInRegistries.ENTITY_TYPE.getOptional(id).map(t -> t.create(level, net.minecraft.world.entity.EntitySpawnReason.LOAD)).orElse(null));
     }
 
     private final Map<UUID, PlayerSkin> skins = new HashMap<>();
@@ -167,7 +168,7 @@ public final class ClientPartyCache {
                 feedbackAt = Util.getMillis();
                 feedbackColor = message.error() ? 0xff8088 : 0x70e8ac;
                 if (mc.screen == null) {
-                    mc.player.displayClientMessage(feedback.copy().withColor(feedbackColor), true);
+                    mc.player.sendOverlayMessage(feedback.copy().withColor(feedbackColor));
                 }
             }
             default -> throw new IllegalArgumentException(packet.type().toString());

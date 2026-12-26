@@ -1,13 +1,20 @@
 package com.pumpkin1zz.partylink.feature.marker;
 
+import net.minecraft.client.input.MouseButtonEvent;
 import com.pumpkin1zz.partylink.api.PartyColors;
 
 import net.minecraft.client.KeyMapping;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.renderer.RenderType;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import net.minecraft.client.gui.navigation.ScreenRectangle;
+import net.minecraft.client.gui.render.TextureSetup;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.state.gui.GuiElementRenderState;
+import org.joml.Matrix3x2f;
 import net.minecraft.network.chat.Component;
-import net.neoforged.neoforge.network.PacketDistributor;
+import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 
 import java.util.*;
 import java.util.function.BooleanSupplier;
@@ -46,7 +53,7 @@ public final class MarkerWheelScreen extends Screen {
     }
 
     @Override
-    public void renderBackground(GuiGraphics g, int x, int y, float dt) {}
+    public void extractBackground(GuiGraphicsExtractor g, int x, int y, float dt) {}
 
     private boolean enabled(int slot) {
         return slot == 3 || !target.empty();
@@ -63,30 +70,33 @@ public final class MarkerWheelScreen extends Screen {
         if (s >= 0 && s != 3 && inParty.getAsBoolean() && enabled(s)) {
             var mark = Optional.of(SYMBOLS.get(s > 3 ? s - 1 : s));
             if (target.entityId() >= 0)
-                PacketDistributor.sendToServer(
+                ClientPacketDistributor.sendToServer(
                         new SetTargetMarkC2S(mark, target.entityId(), false));
-            else PacketDistributor.sendToServer(target.ping(mark));
+            else ClientPacketDistributor.sendToServer(target.ping(mark));
         }
         onClose();
     }
 
     @Override
-    public boolean mouseClicked(double x, double y, int button) {
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        double x = event.x(), y = event.y();
+        int button = event.button();
         if (button != 0) return false;
         submit(slot(x, y));
         return true;
     }
 
     @Override
-    public boolean mouseReleased(double x, double y, int button) {
-        if (!key.matchesMouse(button)) return false;
+    public boolean mouseReleased(MouseButtonEvent event) {
+        double x = event.x(), y = event.y();
+        if (!key.matchesMouse(event)) return false;
         submit(slot(x, y));
         return true;
     }
 
     @Override
-    public boolean keyReleased(int code, int scan, int mods) {
-        if (!key.matches(code, scan)) return false;
+    public boolean keyReleased(net.minecraft.client.input.KeyEvent event) {
+        if (!key.matches(event)) return false;
         submit(hover);
         return true;
     }
@@ -97,22 +107,44 @@ public final class MarkerWheelScreen extends Screen {
         else if (!held.getAsBoolean()) submit(hover);
     }
 
-    /**
-     * 共享原版 GUI 顶点缓冲，一次提交六瓣环底与内外细边，不绘制全屏遮罩。
-     */
-    private void arc(GuiGraphics g, double center, double half, int inner, int outer, int color) {
-        var buffer = g.bufferSource().getBuffer(RenderType.gui());
-        var pose = g.pose().last().pose();
-        for (int i = 0; i < 20; i++) {
-            double a = center - half + 2 * half * i / 20, b = a + half / 10;
-            float x = (float) Math.sin(a),
-                    y = -(float) Math.cos(a),
-                    u = (float) Math.sin(b),
-                    v = -(float) Math.cos(b);
-            buffer.addVertex(pose, x * outer, y * outer, 0).setColor(color);
-            buffer.addVertex(pose, x * inner, y * inner, 0).setColor(color);
-            buffer.addVertex(pose, u * inner, v * inner, 0).setColor(color);
-            buffer.addVertex(pose, u * outer, v * outer, 0).setColor(color);
+    private record Wheel(Matrix3x2f pose, int hover) implements GuiElementRenderState {
+        public RenderPipeline pipeline() {
+            return RenderPipelines.GUI;
+        }
+
+        public TextureSetup textureSetup() {
+            return TextureSetup.noTexture();
+        }
+
+        public ScreenRectangle bounds() {
+            return new ScreenRectangle(-85, -85, 170, 170).transformMaxBounds(pose);
+        }
+
+        public ScreenRectangle scissorArea() {
+            return null;
+        }
+
+        public void buildVertices(VertexConsumer buffer) {
+            for (int i = 0; i < 6; i++) {
+                double a = i * Math.PI / 3;
+                arc(buffer, a, Math.PI / 6, 0, 40, 0xcd10151e);
+                arc(buffer, a, .51, 42, 85, i == hover ? 0xffffffff : 0xab88909c);
+                arc(buffer, a, .494, 43, 84, i == hover ? 0xff506277 : 0xff202732);
+            }
+        }
+
+        private void arc(VertexConsumer buffer, double center, double half, int inner, int outer, int color) {
+            for (int i = 0; i < 20; i++) {
+                double a = center - half + 2 * half * i / 20, b = a + half / 10;
+                float x = (float) Math.sin(a),
+                        y = -(float) Math.cos(a),
+                        u = (float) Math.sin(b),
+                        v = -(float) Math.cos(b);
+                buffer.addVertexWith2DPose(pose, x * outer, y * outer).setColor(color);
+                buffer.addVertexWith2DPose(pose, x * inner, y * inner).setColor(color);
+                buffer.addVertexWith2DPose(pose, u * inner, v * inner).setColor(color);
+                buffer.addVertexWith2DPose(pose, u * outer, v * outer).setColor(color);
+            }
         }
     }
 
@@ -122,23 +154,17 @@ public final class MarkerWheelScreen extends Screen {
     }
 
     @Override
-    public void render(GuiGraphics g, int mouseX, int mouseY, float dt) {
+    public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float dt) {
 
-        g.pose().pushPose();
-        g.pose().translate(width / 2, height / 2, 0);
-        for (int i = 0; i < 6; i++) {
-            double a = i * Math.PI / 3;
-            arc(g, a, Math.PI / 6, 0, 40, 0xcd10151e);
-            arc(g, a, .51, 42, 85, i == hover ? 0xffffffff : 0xab88909c);
-            arc(g, a, .494, 43, 84, i == hover ? 0xff506277 : 0xff202732);
-        }
-        g.flush();
+        g.pose().pushMatrix();
+        g.pose().translate(width / 2, height / 2);
+        g.submitGuiElementRenderState(new Wheel(new Matrix3x2f(g.pose()), hover));
         int color = PartyColors.of(minecraft.player.getUUID());
         for (int i = 0; i < 6; i++) {
             double a = i * Math.PI / 3;
             int x = (int) Math.round(63 * Math.sin(a)), y = (int) Math.round(-63 * Math.cos(a));
             if (i == 3)
-                g.drawCenteredString(
+                g.centeredText(
                         font,
                         Component.translatable("rps.marker.cancel"),
                         x,
@@ -156,11 +182,11 @@ public final class MarkerWheelScreen extends Screen {
             }
         }
         float scale = Math.min(1, 72f / Math.max(1, font.width(title)));
-        g.pose().pushPose();
-        g.pose().scale(scale, scale, 1);
-        g.drawCenteredString(font, title, 0, Math.round(-10 / scale), 0xffffffff);
-        g.pose().popPose();
-        g.drawCenteredString(
+        g.pose().pushMatrix();
+        g.pose().scale(scale, scale);
+        g.centeredText(font, title, 0, Math.round(-10 / scale), 0xffffffff);
+        g.pose().popMatrix();
+        g.centeredText(
                 font,
                 Component.translatable(
                         target.empty()
@@ -169,6 +195,6 @@ public final class MarkerWheelScreen extends Screen {
                 0,
                 4,
                 0xffb5cedf);
-        g.pose().popPose();
+        g.pose().popMatrix();
     }
 }

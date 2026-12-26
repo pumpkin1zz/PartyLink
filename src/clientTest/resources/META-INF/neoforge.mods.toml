@@ -1,0 +1,17 @@
+modLoader="javafml"
+loaderVersion="[1,)"
+license="MIT"
+
+[[mods]]
+modId="rps_clienttest"
+version="1.0.0"
+displayName="PartyLink Client Verification"
+
+[[mixins]]
+config="rps.clienttest.mixins.json"
+
+[[dependencies.rps_clienttest]]
+modId="rps"
+type="required"
+ordering="AFTER"
+side="CLIENT"

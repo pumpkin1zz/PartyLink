@@ -1,12 +1,13 @@
 package com.pumpkin1zz.partylink.feature.marker;
 
+import com.pumpkin1zz.partylink.client.key.PartyKeyMappings;
 import com.mojang.blaze3d.platform.InputConstants;
 
-import net.minecraft.Util;
+import net.minecraft.util.Util;
 import net.minecraft.client.*;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.client.event.*;
-import net.neoforged.neoforge.network.PacketDistributor;
+import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 
 import org.lwjgl.glfw.GLFW;
 
@@ -18,7 +19,7 @@ import java.util.function.BooleanSupplier;
  */
 public final class MarkerClient {
     public final KeyMapping key =
-            new KeyMapping("key.rps.marker", GLFW.GLFW_KEY_V, "key.categories.rps");
+            new KeyMapping("key.rps.marker", GLFW.GLFW_KEY_V, PartyKeyMappings.CATEGORY);
     public final MarkerOverlayLayer overlay = new MarkerOverlayLayer();
     private final BooleanSupplier inParty;
     private LockedTarget locked;
@@ -40,15 +41,15 @@ public final class MarkerClient {
     }
 
     @SubscribeEvent
-    public void capture(RenderLevelStageEvent e) {
+    public void capture(RenderLevelStageEvent.AfterLevel e) {
         overlay.capture(e);
     }
 
     private boolean held() {
-        long window = Minecraft.getInstance().getWindow().getWindow();
+        var window = Minecraft.getInstance().getWindow();
         var k = key.getKey();
         return k.getType() == InputConstants.Type.MOUSE
-                ? GLFW.glfwGetMouseButton(window, k.getValue()) == GLFW.GLFW_PRESS
+                ? GLFW.glfwGetMouseButton(window.handle(), k.getValue()) == GLFW.GLFW_PRESS
                 : InputConstants.isKeyDown(window, k.getValue());
     }
 
@@ -66,7 +67,7 @@ public final class MarkerClient {
             if (ready && locked == null) {
                 locked =
                         LockedTarget.pick(
-                                mc.player, mc.getTimer().getGameTimeDeltaPartialTick(false));
+                                mc.player, mc.getDeltaTracker().getGameTimeDeltaPartialTick(false));
                 pressed = now;
             }
         }
@@ -76,7 +77,7 @@ public final class MarkerClient {
                 mc.setScreen(new MarkerWheelScreen(locked, key, this::held, inParty));
             locked = null;
         } else if (!key.isDown()) {
-            if (!locked.empty()) PacketDistributor.sendToServer(locked.ping(Optional.empty()));
+            if (!locked.empty()) ClientPacketDistributor.sendToServer(locked.ping(Optional.empty()));
             locked = null;
         }
     }

@@ -5,7 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.pumpkin1zz.partylink.config.ClientConfig.EffectMode;
 import com.pumpkin1zz.partylink.network.dto.TelemetryDto.Effect;
 
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 import org.junit.jupiter.api.Test;
 
@@ -15,7 +15,7 @@ import java.util.stream.IntStream;
 class EffectStripTest {
     private static Effect effect(int ticks, boolean harmful) {
         return new Effect(
-                ResourceLocation.withDefaultNamespace(harmful ? "weakness" : "speed"),
+                Identifier.withDefaultNamespace(harmful ? "weakness" : "speed"),
                 0,
                 ticks,
                 harmful);

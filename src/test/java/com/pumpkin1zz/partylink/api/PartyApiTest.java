@@ -8,7 +8,7 @@ import com.pumpkin1zz.partylink.api.view.PartyView;
 import com.pumpkin1zz.partylink.core.event.PartyDomainEvent;
 import com.pumpkin1zz.partylink.core.model.*;
 
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 
 import org.junit.jupiter.api.Test;
@@ -21,8 +21,8 @@ class PartyApiTest {
         var before = PartyApi.resources();
         var resource =
                 new MemberResourceProvider() {
-                    public ResourceLocation id() {
-                        return ResourceLocation.parse("test:mana");
+                    public Identifier id() {
+                        return Identifier.parse("test:mana");
                     }
 
                     public int displayOrder() {
@@ -39,7 +39,7 @@ class PartyApiTest {
                         return 10;
                     }
 
-                    public ResourceLocation resolveBadgeSprite(ServerPlayer player) {
+                    public Identifier resolveBadgeSprite(ServerPlayer player) {
                         return null;
                     }
                 };
@@ -56,7 +56,7 @@ class PartyApiTest {
             public int priority() {
                 return 1;
             }
-            public ResourceLocation resolvePortrait(ServerPlayer owner) {
+            public Identifier resolvePortrait(ServerPlayer owner) {
                 return null;
             }
         };

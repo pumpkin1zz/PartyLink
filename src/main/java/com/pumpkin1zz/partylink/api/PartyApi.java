@@ -4,10 +4,13 @@ import com.pumpkin1zz.partylink.api.telemetry.*;
 import com.pumpkin1zz.partylink.api.view.*;
 import com.pumpkin1zz.partylink.core.model.PartyId;
 
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.entity.Entity;
 
+import net.neoforged.neoforge.attachment.AttachmentType;
+import net.neoforged.neoforge.registries.NeoForgeRegistries;
+import net.neoforged.neoforge.registries.RegisterEvent;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
@@ -46,11 +49,11 @@ public abstract class PartyApi {
         return List.copyOf(units);
     }
 
-    public static void registerResourceAbove(ResourceLocation anchor, MemberResourceProvider provider) {
+    public static void registerResourceAbove(Identifier anchor, MemberResourceProvider provider) {
         bars.add(new BarPlacement(provider, anchor, true));
     }
 
-    public static void registerResourceBelow(ResourceLocation anchor, MemberResourceProvider provider) {
+    public static void registerResourceBelow(Identifier anchor, MemberResourceProvider provider) {
         bars.add(new BarPlacement(provider, anchor, false));
     }
 
@@ -70,33 +73,40 @@ public abstract class PartyApi {
 
     public static void attachSubUnit(MinecraftServer server, UUID owner, Entity entity,
             Function<Entity, @Nullable SubUnitSnapshot> sample) {
-        if (active instanceof SubUnitHost host && active.server() == server) host.mount(owner, entity, sample);
+        if (active(server).orElse(null) instanceof SubUnitHost host) host.mount(owner, entity, sample);
     }
 
     public static void attachSubUnit(MinecraftServer server, UUID owner, UUID id,
             Supplier<@Nullable SubUnitSnapshot> sample) {
-        if (active instanceof SubUnitHost host && active.server() == server) host.mount(owner, id, sample);
+        if (active(server).orElse(null) instanceof SubUnitHost host) host.mount(owner, id, sample);
     }
 
     public static void detachSubUnit(MinecraftServer server, UUID owner, UUID id) {
-        if (active instanceof SubUnitHost host && active.server() == server) host.unmount(owner, id);
+        if (active(server).orElse(null) instanceof SubUnitHost host) host.unmount(owner, id);
     }
 
     public static void registerBadgeProvider(MemberBadgeProvider provider) {
         badges.add(provider);
     }
 
-    private static PartyApi active;
+    private static final AttachmentType<Optional<PartyApi>> SESSION =
+            AttachmentType.<Optional<PartyApi>>builder(Optional::empty).build();
 
-    protected final void attach() {
-        active = this;
+    public static void registerSession(RegisterEvent event) {
+        event.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Identifier.parse("rps:session"), () -> SESSION);
     }
 
-    protected final void detach() {
-        active = null;
+    private static Optional<PartyApi> active(MinecraftServer server) {
+        return server.overworld().getData(SESSION);
     }
 
-    protected abstract MinecraftServer server();
+    protected final void attach(MinecraftServer server) {
+        server.overworld().setData(SESSION, Optional.of(this));
+    }
+
+    protected final void detach(MinecraftServer server) {
+        server.overworld().removeData(SESSION);
+    }
 
     protected abstract Optional<PartyView> byMember(UUID id);
 
@@ -105,19 +115,15 @@ public abstract class PartyApi {
     protected abstract Optional<MemberTelemetryView> telemetry(UUID id);
 
     public static Optional<PartyView> findParty(MinecraftServer server, UUID playerId) {
-        return active != null && active.server() == server
-                ? active.byMember(playerId)
-                : Optional.empty();
+        return active(server).flatMap(api -> api.byMember(playerId));
     }
 
     public static Optional<PartyView> getParty(MinecraftServer server, PartyId id) {
-        return active != null && active.server() == server ? active.byId(id) : Optional.empty();
+        return active(server).flatMap(api -> api.byId(id));
     }
 
     public static Optional<MemberTelemetryView> getTelemetry(MinecraftServer server, UUID id) {
-        return active != null && active.server() == server
-                ? active.telemetry(id)
-                : Optional.empty();
+        return active(server).flatMap(api -> api.telemetry(id));
     }
 
     public static boolean areInSameParty(MinecraftServer server, UUID a, UUID b) {

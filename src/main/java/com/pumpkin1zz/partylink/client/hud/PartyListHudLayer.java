@@ -1,5 +1,6 @@
 package com.pumpkin1zz.partylink.client.hud;
 
+import net.neoforged.neoforge.client.gui.GuiLayer;
 import com.pumpkin1zz.partylink.client.screen.*;
 import com.pumpkin1zz.partylink.client.state.ClientPartyCache;
 import com.pumpkin1zz.partylink.config.ClientConfig;
@@ -9,14 +10,14 @@ import com.pumpkin1zz.partylink.network.dto.TelemetryDto;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.*;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 import java.util.*;
 
 /**
  * 正式 HUD 与排版预览共用测量结果。管理页显式包含自己，队长角标不增加行高。
  */
-public record PartyListHudLayer(ClientPartyCache cache) implements LayeredDraw.Layer {
+public record PartyListHudLayer(ClientPartyCache cache) implements GuiLayer {
     public record Bounds(int x, int y, int width, int height, double scale) {
         public boolean contains(double px, double py) {
             return px >= x && px < x + width && py >= y && py < y + height;
@@ -57,7 +58,7 @@ public record PartyListHudLayer(ClientPartyCache cache) implements LayeredDraw.L
 
     private static TelemetryDto.Effect effect(String id, int seconds, boolean harmful) {
         return new TelemetryDto.Effect(
-                ResourceLocation.withDefaultNamespace(id), 0, seconds * 20, harmful);
+                Identifier.withDefaultNamespace(id), 0, seconds * 20, harmful);
     }
 
     public List<PartyRowRenderer> examples(boolean showOffline) {
@@ -65,7 +66,7 @@ public record PartyListHudLayer(ClientPartyCache cache) implements LayeredDraw.L
         var player = mc.player;
         var names =
                 List.of(
-                        player.getGameProfile().getName(),
+                        player.getGameProfile().name(),
                         "Mira",
                         "Cedar",
                         "Orion",
@@ -112,7 +113,7 @@ public record PartyListHudLayer(ClientPartyCache cache) implements LayeredDraw.L
                             health[i] > 0,
                             18 - i,
                             armor[i],
-                            player.level().dimension().location(),
+                            player.level().dimension().identifier(),
                             player.getBlockX(),
                             player.getBlockY(),
                             player.getBlockZ(),
@@ -132,7 +133,7 @@ public record PartyListHudLayer(ClientPartyCache cache) implements LayeredDraw.L
         return rows;
     }
 
-    public void render(GuiGraphics g, DeltaTracker tick) {
+    public void render(GuiGraphicsExtractor g, DeltaTracker tick) {
         var mc = Minecraft.getInstance();
         if (mc.options.hideGui
                 || !ClientConfig.hudEnabled.get()
@@ -165,7 +166,7 @@ public record PartyListHudLayer(ClientPartyCache cache) implements LayeredDraw.L
      * 按实际内容测量，最大缩放由窗口限制。返回的屏幕坐标直接用于鼠标命中。
      */
     public static Bounds draw(
-            GuiGraphics g,
+            GuiGraphicsExtractor g,
             List<PartyRowRenderer> rows,
             double x,
             double y,
@@ -182,18 +183,18 @@ public record PartyListHudLayer(ClientPartyCache cache) implements LayeredDraw.L
         int width = (int) Math.ceil(w * scale), height = (int) Math.ceil(h * scale);
         int left = (int) Math.round((g.guiWidth() - width) * x),
                 top = (int) Math.round((g.guiHeight() - height) * y);
-        g.pose().pushPose();
-        g.pose().translate(left, top, 0);
-        g.pose().scale((float) scale, (float) scale, 1);
+        g.pose().pushMatrix();
+        g.pose().translate(left, top);
+        g.pose().scale((float) scale, (float) scale);
         int offset = 0;
         for (var line : lines) {
-            g.pose().pushPose();
-            g.pose().translate(line.renderer().indent(), 0, 0);
+            g.pose().pushMatrix();
+            g.pose().translate(line.renderer().indent(), 0);
             line.renderer().draw(g, offset, line);
-            g.pose().popPose();
+            g.pose().popMatrix();
             offset += line.height();
         }
-        g.pose().popPose();
+        g.pose().popMatrix();
         return new Bounds(left, top, width, height, scale);
     }
 }

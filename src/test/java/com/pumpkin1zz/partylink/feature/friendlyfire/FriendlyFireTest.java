@@ -6,6 +6,7 @@ import com.pumpkin1zz.partylink.api.view.PartyView;
 import com.pumpkin1zz.partylink.core.model.*;
 
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtOps;
 
 import org.junit.jupiter.api.Test;
 
@@ -61,7 +62,8 @@ class FriendlyFireTest {
         data.set(a, false);
         data.set(b, true);
         assertTrue(data.isDirty());
-        var copy = FriendlyFireSavedData.load(data.save(new CompoundTag(), null), null);
+        var copy = FriendlyFireSavedData.CODEC.parse(NbtOps.INSTANCE,
+                FriendlyFireSavedData.CODEC.encodeStart(NbtOps.INSTANCE, data).getOrThrow()).getOrThrow();
         assertFalse(copy.allowed(a, true));
         assertTrue(copy.allowed(b, false));
         copy.remove(a);
@@ -72,14 +74,14 @@ class FriendlyFireTest {
     @Test
     void invalidData() {
         var tag = new CompoundTag();
-        assertThrows(IllegalArgumentException.class, () -> FriendlyFireSavedData.load(tag, null));
+        assertThrows(IllegalArgumentException.class, () -> FriendlyFireSavedData.CODEC.parse(NbtOps.INSTANCE, tag));
         tag.putInt("schemaVersion", 1);
         var rules = new CompoundTag();
         tag.put("rules", rules);
         rules.putByte(UUID.randomUUID().toString(), (byte) 2);
-        assertThrows(IllegalArgumentException.class, () -> FriendlyFireSavedData.load(tag, null));
+        assertThrows(IllegalArgumentException.class, () -> FriendlyFireSavedData.CODEC.parse(NbtOps.INSTANCE, tag));
         tag.put("rules", new CompoundTag());
-        tag.getCompound("rules").putBoolean("broken", false);
-        assertThrows(IllegalArgumentException.class, () -> FriendlyFireSavedData.load(tag, null));
+        tag.getCompound("rules").orElseThrow().putBoolean("broken", false);
+        assertThrows(IllegalArgumentException.class, () -> FriendlyFireSavedData.CODEC.parse(NbtOps.INSTANCE, tag));
     }
 }

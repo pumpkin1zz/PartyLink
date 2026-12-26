@@ -1,5 +1,7 @@
 package com.pumpkin1zz.partylink.client.screen;
 
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.input.MouseButtonEvent;
 import com.mojang.authlib.GameProfile;
 import com.pumpkin1zz.partylink.client.hud.*;
 import com.pumpkin1zz.partylink.client.state.ClientPartyCache;
@@ -7,12 +9,12 @@ import com.pumpkin1zz.partylink.config.ClientConfig;
 import com.pumpkin1zz.partylink.network.c2s.*;
 import com.pumpkin1zz.partylink.network.dto.InviteDto;
 
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.client.gui.components.PlayerFaceRenderer;
+import net.minecraft.client.gui.components.PlayerFaceExtractor;
 import net.minecraft.network.chat.Component;
-import net.neoforged.neoforge.network.PacketDistributor;
+import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 
 import java.util.*;
 
@@ -63,8 +65,8 @@ public final class PartyManageScreen extends PartyScreen {
         rows.forEach(r -> excluded.add(r.member().playerId()));
         return minecraft.getConnection().getOnlinePlayers().stream()
                 .map(i -> i.getProfile())
-                .filter(p -> !excluded.contains(p.getId()))
-                .sorted(Comparator.comparing(GameProfile::getName))
+                .filter(p -> !excluded.contains(p.id()))
+                .sorted(Comparator.comparing(GameProfile::name))
                 .toList();
     }
 
@@ -83,7 +85,7 @@ public final class PartyManageScreen extends PartyScreen {
                 candidates.stream()
                         .filter(
                                 p ->
-                                        p.getName()
+                                        p.name()
                                                 .toLowerCase(Locale.ROOT)
                                                 .contains(query.toLowerCase(Locale.ROOT)))
                         .toList();
@@ -146,8 +148,10 @@ public final class PartyManageScreen extends PartyScreen {
         return false;
     }
 
-    public boolean mouseClicked(double mx, double my, int button) {
-        if (super.mouseClicked(mx, my, button)) {
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        double mx = event.x(), my = event.y();
+        int button = event.button();
+        if (super.mouseClicked(event, doubleClick)) {
             return true;
         }
         if (button == 0 && invite.contains(mx, my) && my >= invite.y + 24) {
@@ -157,7 +161,7 @@ public final class PartyManageScreen extends PartyScreen {
         return false;
     }
 
-    public void renderBackground(GuiGraphics g, int mx, int my, float tick) {
+    public void extractBackground(GuiGraphicsExtractor g, int mx, int my, float tick) {
         if (revision != cache.revision() || ruleBox.changed()) {
             refresh();
         } else {
@@ -187,7 +191,7 @@ public final class PartyManageScreen extends PartyScreen {
             return mx >= x && mx < x + w && my >= y && my < y + height();
         }
 
-        void stripe(GuiGraphics g, int line, int h) {
+        void stripe(GuiGraphicsExtractor g, int line, int h) {
             card(g, x, line, w, h);
         }
     }
@@ -213,7 +217,7 @@ public final class PartyManageScreen extends PartyScreen {
             return true;
         }
 
-        void thumb(GuiGraphics g) {
+        void thumb(GuiGraphicsExtractor g) {
             if (visible < total) {
                 g.fill(
                         x + w + 2,
@@ -247,12 +251,12 @@ public final class PartyManageScreen extends PartyScreen {
                     () -> minecraft.setScreen(new HudLayoutScreen(PartyManageScreen.this, hud)));
         }
 
-        public void draw(GuiGraphics g) {
-            g.drawString(font, title, x + 3, y + 5, 0xffffffff);
+        public void draw(GuiGraphicsExtractor g) {
+            g.text(font, title, x + 3, y + 5, 0xffffffff);
             if (!rows.isEmpty()) {
                 int cx = x + font.width(title) + 31;
                 g.fill(cx - 21, y + 2, cx + 21, y + 16, 0x58000000);
-                g.drawCenteredString(
+                g.centeredText(
                         font, rows.size() + " / " + cache.capacity(), cx, y + 5, 0xffeee6d6);
             }
         }
@@ -272,23 +276,23 @@ public final class PartyManageScreen extends PartyScreen {
                         line,
                         51,
                         "accept",
-                        () -> PacketDistributor.sendToServer(new RespondInviteC2S(id, true)));
+                        () -> ClientPacketDistributor.sendToServer(new RespondInviteC2S(id, true)));
                 button(
                         x + w - 55,
                         line,
                         51,
                         "decline",
-                        () -> PacketDistributor.sendToServer(new RespondInviteC2S(id, false)));
+                        () -> ClientPacketDistributor.sendToServer(new RespondInviteC2S(id, false)));
             }
         }
 
-        public void draw(GuiGraphics g) {
+        public void draw(GuiGraphicsExtractor g) {
             for (int i = 0; i < visible; i++) {
                 var entry = invites.get(i + offset);
                 int line = y + i * 24;
                 stripe(g, line, 22);
                 g.fill(x, line, x + 2, line + 22, 0xffcccccc);
-                g.drawString(
+                g.text(
                         font,
                         entry.leader()
                                 + "  ·  "
@@ -337,11 +341,11 @@ public final class PartyManageScreen extends PartyScreen {
             }
         }
 
-        public void draw(GuiGraphics g) {
+        public void draw(GuiGraphicsExtractor g) {
             int line = y;
             for (var rule : rules) {
                 stripe(g, line, 24);
-                g.drawString(font, rule.label(), x + 7, line + 8, 0xffffffff);
+                g.text(font, rule.label(), x + 7, line + 8, 0xffffffff);
                 line += 26;
             }
         }
@@ -359,7 +363,7 @@ public final class PartyManageScreen extends PartyScreen {
                         y + 34,
                         112,
                         "create",
-                        () -> PacketDistributor.sendToServer(new CreatePartyC2S()));
+                        () -> ClientPacketDistributor.sendToServer(new CreatePartyC2S()));
             }
             for (int i = 0; i < visible; i++) {
                 var row = rows.get(i + offset);
@@ -373,20 +377,20 @@ public final class PartyManageScreen extends PartyScreen {
                         line,
                         68,
                         "promote",
-                        () -> PacketDistributor.sendToServer(new TransferLeaderC2S(id)));
+                        () -> ClientPacketDistributor.sendToServer(new TransferLeaderC2S(id)));
                 button(
                         x + w - 48,
                         line,
                         44,
                         "kick",
-                        () -> PacketDistributor.sendToServer(new KickMemberC2S(id)));
+                        () -> ClientPacketDistributor.sendToServer(new KickMemberC2S(id)));
             }
         }
 
-        public void draw(GuiGraphics g) {
+        public void draw(GuiGraphicsExtractor g) {
             if (rows.isEmpty()) {
-                g.blitSprite(PartyRowRenderer.CROWN, x + w / 2 - 8, y + 1, 16, 13);
-                g.drawCenteredString(font, text("empty"), x + w / 2, y + 19, 0xffdddfe6);
+                g.blitSprite(RenderPipelines.GUI_TEXTURED, PartyRowRenderer.CROWN, x + w / 2 - 8, y + 1, 16, 13);
+                g.centeredText(font, text("empty"), x + w / 2, y + 19, 0xffdddfe6);
             }
             for (int i = 0; i < visible; i++) {
                 int line = y + i * 36;
@@ -394,9 +398,9 @@ public final class PartyManageScreen extends PartyScreen {
                 stripe(g, line, 33);
                 r.portrait(g, x + 7, line + 8, 16);
                 if (r.leader()) {
-                    g.blitSprite(PartyRowRenderer.CROWN, x + 30, line + 5, 9, 7);
+                    g.blitSprite(RenderPipelines.GUI_TEXTURED, PartyRowRenderer.CROWN, x + 30, line + 5, 9, 7);
                 }
-                g.drawString(
+                g.text(
                         font,
                         r.member().lastKnownName(),
                         x + 30 + (r.leader() ? 11 : 0),
@@ -425,16 +429,16 @@ public final class PartyManageScreen extends PartyScreen {
         }
 
         void send(int index) {
-            PacketDistributor.sendToServer(new InvitePlayerC2S(filtered.get(index).getId()));
+            ClientPacketDistributor.sendToServer(new InvitePlayerC2S(filtered.get(index).id()));
         }
 
-        public void draw(GuiGraphics g) {
+        public void draw(GuiGraphicsExtractor g) {
             for (int i = 0; i < visible; i++) {
                 int line = y + 24 + i * 23;
                 var p = filtered.get(i + offset);
                 stripe(g, line, 21);
-                PlayerFaceRenderer.draw(g, cache.skin(p.getId()), x + 5, line + 3, 14);
-                g.drawString(font, p.getName(), x + 26, line + 7, 0xffeef2fa);
+                PlayerFaceExtractor.extractRenderState(g, cache.skin(p.id()), x + 5, line + 3, 14);
+                g.text(font, p.name(), x + 26, line + 7, 0xffeef2fa);
             }
             thumb(g);
         }
@@ -464,14 +468,14 @@ public final class PartyManageScreen extends PartyScreen {
                         y + 8,
                         72,
                         "confirm",
-                        () -> PacketDistributor.sendToServer(new DisbandPartyC2S()));
+                        () -> ClientPacketDistributor.sendToServer(new DisbandPartyC2S()));
             } else {
                 button(
                         x + w - 68,
                         y + 8,
                         68,
                         "leave",
-                        () -> PacketDistributor.sendToServer(new LeavePartyC2S()));
+                        () -> ClientPacketDistributor.sendToServer(new LeavePartyC2S()));
                 if (leader) {
                     button(
                             x + w - 140,
@@ -486,10 +490,10 @@ public final class PartyManageScreen extends PartyScreen {
             }
         }
 
-        public void draw(GuiGraphics g) {
+        public void draw(GuiGraphicsExtractor g) {
             int color = cache.feedbackColor();
             if ((color >>> 24) > 3) {
-                g.drawString(
+                g.text(
                         font,
                         font.plainSubstrByWidth(cache.feedback().getString(), w - 150),
                         x + 2,

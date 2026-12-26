@@ -11,7 +11,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.*;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.entity.projectile.ThrownPotion;
+import net.minecraft.world.entity.projectile.throwableitemprojectile.AbstractThrownPotion;
 import net.neoforged.bus.api.Event;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.common.NeoForge;
@@ -66,7 +66,7 @@ public final class FriendlyFireModule {
     @SubscribeEvent
     public void login(PlayerEvent.PlayerLoggedInEvent e) {
         if (e.getEntity() instanceof ServerPlayer p) {
-            PartyApi.findParty(p.server, p.getUUID())
+            PartyApi.findParty(p.level().getServer(), p.getUUID())
                     .ifPresent(
                             party ->
                                     rules.sync(
@@ -110,7 +110,7 @@ public final class FriendlyFireModule {
                         .executes(
                                 c -> {
                                     var player = c.getSource().getPlayerOrException();
-                                    var party = PartyApi.findParty(player.server, player.getUUID());
+                                    var party = PartyApi.findParty(player.level().getServer(), player.getUUID());
                                     if (party.isEmpty()) {
                                         c.getSource()
                                                 .sendFailure(
@@ -167,7 +167,9 @@ public final class FriendlyFireModule {
         if (entity instanceof Player player) {
             return player.getUUID();
         }
-        return entity instanceof OwnableEntity pet ? pet.getOwnerUUID() : null;
+        if (!(entity instanceof OwnableEntity pet)) return null;
+        var owner = pet.getOwnerReference();
+        return owner == null ? null : owner.getUUID();
     }
 
     private boolean blocked(Entity attacker, Entity victim) {
@@ -180,20 +182,20 @@ public final class FriendlyFireModule {
 
     @SubscribeEvent
     public void attack(AttackEntityEvent e) {
-        if (!e.getEntity().level().isClientSide && blocked(e.getEntity(), e.getTarget())) {
+        if (!e.getEntity().level().isClientSide() && blocked(e.getEntity(), e.getTarget())) {
             e.setCanceled(true);
         }
     }
 
     @SubscribeEvent
     public void damage(LivingIncomingDamageEvent e) {
-        if (e.getEntity().level().isClientSide) {
+        if (e.getEntity().level().isClientSide()) {
             return;
         }
         var source = e.getSource();
         var direct = source.getDirectEntity();
         if (FriendlyFirePolicy.bypass(
-                direct instanceof ThrownPotion, direct instanceof AreaEffectCloud)) {
+                direct instanceof AbstractThrownPotion, direct instanceof AreaEffectCloud)) {
             return;
         }
         if (blocked(source.getEntity() != null ? source.getEntity() : direct, e.getEntity())) {
@@ -208,7 +210,7 @@ public final class FriendlyFireModule {
     public void target(LivingChangeTargetEvent e) {
         var pet = e.getEntity();
         var target = e.getNewAboutToBeSetTarget();
-        if (!pet.level().isClientSide
+        if (!pet.level().isClientSide()
                 && pet instanceof OwnableEntity
                 && target != null
                 && blocked(pet, target)) {

@@ -15,7 +15,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  */
 @Mixin(MouseHandler.class)
 abstract class FreeCursorMixin implements FreeCursor {
-    @Inject(method = {"onPress", "onMove", "onScroll", "onDrop", "cursorEntered", "releaseMouse"}, at = @At("HEAD"), cancellable = true)
+    @Inject(method = {"onButton", "onMove", "onScroll", "onDrop", "cursorEntered", "releaseMouse"}, at = @At("HEAD"), cancellable = true)
     private void blockPhysicalMouse(CallbackInfo callback) {
         callback.cancel();
     }

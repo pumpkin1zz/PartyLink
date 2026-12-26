@@ -4,7 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.pumpkin1zz.partylink.api.telemetry.*;
 
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 
 import org.junit.jupiter.api.Test;
@@ -18,8 +18,8 @@ class ProviderTest {
     }
 
     private record Resource(int displayOrder, float maximum) implements MemberResourceProvider {
-        public ResourceLocation id() {
-            return ResourceLocation.parse("test:bar_" + displayOrder);
+        public Identifier id() {
+            return Identifier.parse("test:bar_" + displayOrder);
         }
 
         public ResourceBarData sample(ServerPlayer player) {
@@ -29,8 +29,8 @@ class ProviderTest {
         }
     }
 
-    private record Badge(int priority, ResourceLocation sprite) implements MemberBadgeProvider {
-        public ResourceLocation resolveBadgeSprite(ServerPlayer player) {
+    private record Badge(int priority, Identifier sprite) implements MemberBadgeProvider {
+        public Identifier resolveBadgeSprite(ServerPlayer player) {
             return sprite;
         }
     }
@@ -69,26 +69,26 @@ class ProviderTest {
 
     @Test
     void highestAvailableBadgeWins() {
-        var winner = ResourceLocation.parse("test:gold");
+        var winner = Identifier.parse("test:gold");
         var tracker =
                 tracker(
                         List.of(),
                         List.of(
-                                new Badge(1, ResourceLocation.parse("test:bronze")),
+                                new Badge(1, Identifier.parse("test:bronze")),
                                 new Badge(9, null),
                                 new Badge(5, winner)));
         assertEquals(Optional.of(winner), tracker.badge(null));
     }
 
-    private record Portrait(int priority, ResourceLocation sprite) implements MemberPortraitProvider {
-        public ResourceLocation resolvePortrait(ServerPlayer owner) {
+    private record Portrait(int priority, Identifier sprite) implements MemberPortraitProvider {
+        public Identifier resolvePortrait(ServerPlayer owner) {
             return sprite;
         }
     }
 
     @Test
     void portraitPriorityAndAnchoredSlots() {
-        var winner = ResourceLocation.parse("test:winner");
+        var winner = Identifier.parse("test:winner");
         var tracker = new PartyTelemetryTracker(List.of(
                 new BarPlacement(new Resource(1, 20), PartyBarIds.ARMOR, true),
                 new BarPlacement(new Resource(2, 20), PartyBarIds.HEALTH, false)),
@@ -102,7 +102,7 @@ class ProviderTest {
     void deathRemovesOnlyNonRevivableMountsAndFiltersPulledUnits() {
         var table = new SubUnitMountTable();
         var owner = UUID.randomUUID();
-        var level = ResourceLocation.parse("test:level");
+        var level = Identifier.parse("test:level");
         var expired = SubUnitSnapshot.builder(UUID.randomUUID(), "Expired", level).alive(false).build();
         var waiting = SubUnitSnapshot.builder(UUID.randomUUID(), "Waiting", level).alive(false).revivable(true).build();
         var once = new ArrayDeque<>(List.of(expired));
@@ -124,7 +124,7 @@ class ProviderTest {
         var table = new SubUnitMountTable();
         var owner = UUID.randomUUID();
         var id = UUID.randomUUID();
-        var unit = SubUnitSnapshot.builder(id, "Test", ResourceLocation.parse("test:level"))
+        var unit = SubUnitSnapshot.builder(id, "Test", Identifier.parse("test:level"))
                 .bar(ResourceBarData.health(18, 20)).build();
         var samples = new LinkedList<SubUnitSnapshot>();
         samples.add(unit);

@@ -2,7 +2,7 @@ package com.pumpkin1zz.partylink.client.hud.bar;
 
 import com.pumpkin1zz.partylink.api.client.*;
 
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 final class HealthBarRenderer extends HeartBar {
     private final HudBarStyle style;
@@ -18,7 +18,7 @@ final class HealthBarRenderer extends HeartBar {
         return style.low() && Math.floorMod(now / 90 + index * 7, 4) == 0 ? 1 : 0;
     }
 
-    public void render(GuiGraphics g, int top, long now) {
+    public void render(GuiGraphicsExtractor g, int top, long now) {
         long elapsed = now - style.damagedAt();
         boolean flash = elapsed < 400 && elapsed / 100 % 2 == 0;
         boolean blink = flash || style.low() && VitalAlert.criticalContainerBlink(now);

@@ -1,5 +1,5 @@
 package com.pumpkin1zz.partylink.api.telemetry;
 
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
-public record BarPlacement(MemberResourceProvider provider, ResourceLocation anchor, boolean above) {}
+public record BarPlacement(MemberResourceProvider provider, Identifier anchor, boolean above) {}

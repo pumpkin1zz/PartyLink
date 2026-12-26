@@ -6,7 +6,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 import java.util.*;
 
@@ -20,7 +20,7 @@ public record SendPingC2S(
         BlockPos block)
         implements CustomPacketPayload {
     public static final Type<SendPingC2S> TYPE =
-            new Type<>(ResourceLocation.fromNamespaceAndPath("rps", "marker_ping"));
+            new Type<>(Identifier.fromNamespaceAndPath("rps", "marker_ping"));
     public static final StreamCodec<FriendlyByteBuf, SendPingC2S> CODEC =
             StreamCodec.ofMember(SendPingC2S::write, SendPingC2S::read);
 

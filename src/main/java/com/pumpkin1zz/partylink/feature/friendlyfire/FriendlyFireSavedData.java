@@ -1,6 +1,8 @@
 package com.pumpkin1zz.partylink.feature.friendlyfire;
 
-import net.minecraft.core.HolderLookup;
+import com.mojang.serialization.Codec;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.level.saveddata.SavedDataType;
 import net.minecraft.nbt.*;
 import net.minecraft.world.level.saveddata.SavedData;
 
@@ -10,8 +12,9 @@ import java.util.*;
  * 建队时固定当时的默认值。旧队没有记录时才随配置变化，显式禁止与缺省必须区分。
  */
 public final class FriendlyFireSavedData extends SavedData {
-    public static final Factory<FriendlyFireSavedData> FACTORY =
-            new Factory<>(FriendlyFireSavedData::new, FriendlyFireSavedData::load);
+    public static final Codec<FriendlyFireSavedData> CODEC = CompoundTag.CODEC.xmap(FriendlyFireSavedData::load, FriendlyFireSavedData::save);
+    public static final SavedDataType<FriendlyFireSavedData> TYPE =
+            new SavedDataType<>(Identifier.parse("rps:friendly_fire"), FriendlyFireSavedData::new, CODEC);
     private final Map<UUID, Boolean> rules = new HashMap<>();
 
     public boolean allowed(UUID id, boolean fallback) {
@@ -29,28 +32,28 @@ public final class FriendlyFireSavedData extends SavedData {
         }
     }
 
-    static FriendlyFireSavedData load(CompoundTag root, HolderLookup.Provider registries) {
-        if (!root.contains("schemaVersion", Tag.TAG_INT) || root.getInt("schemaVersion") != 1) {
+    private static FriendlyFireSavedData load(CompoundTag root) {
+        if (!(root.get("schemaVersion") instanceof IntTag version) || version.intValue() != 1) {
             throw new IllegalArgumentException("未知友伤存档版本");
         }
         if (!(root.get("rules") instanceof CompoundTag values)) {
             throw new IllegalArgumentException("缺少友伤规则表");
         }
         var data = new FriendlyFireSavedData();
-        for (String key : values.getAllKeys()) {
+        for (String key : values.keySet()) {
             UUID id = UUID.fromString(key);
             if (!id.toString().equals(key)
-                    || !values.contains(key, Tag.TAG_BYTE)
-                    || (values.getByte(key) != 0 && values.getByte(key) != 1)) {
+                    || !(values.get(key) instanceof ByteTag value)
+                    || (value.byteValue() != 0 && value.byteValue() != 1)) {
                 throw new IllegalArgumentException("非法友伤记录 " + key);
             }
-            data.rules.put(id, values.getBoolean(key));
+            data.rules.put(id, value.byteValue() == 1);
         }
         return data;
     }
 
-    @Override
-    public CompoundTag save(CompoundTag root, HolderLookup.Provider registries) {
+    private CompoundTag save() {
+        var root = new CompoundTag();
         root.putInt("schemaVersion", 1);
         var values = new CompoundTag();
         rules.forEach((id, value) -> values.putBoolean(id.toString(), value));

@@ -1,5 +1,9 @@
-package com.pumpkin1zz.partylink.client.screen;
+package com.pumpkin1zz.partylink.clienttest;
 
+import com.pumpkin1zz.partylink.server.storage.PartyStorage;
+import com.pumpkin1zz.partylink.client.screen.*;
+
+import net.minecraft.client.renderer.RenderPipelines;
 import com.mojang.authlib.GameProfile;
 import com.mojang.logging.LogUtils;
 import com.pumpkin1zz.partylink.api.PartyApi;
@@ -11,7 +15,6 @@ import com.pumpkin1zz.partylink.api.view.PartyView;
 import com.pumpkin1zz.partylink.client.hud.PartyListHudLayer;
 import com.pumpkin1zz.partylink.client.key.PartyKeyMappings;
 import com.pumpkin1zz.partylink.client.state.ClientPartyCache;
-import com.pumpkin1zz.partylink.clienttest.FreeCursor;
 import com.pumpkin1zz.partylink.config.ClientConfig;
 import com.pumpkin1zz.partylink.config.ServerConfig;
 import com.pumpkin1zz.partylink.core.PartyFailure;
@@ -21,8 +24,10 @@ import com.pumpkin1zz.partylink.feature.marker.*;
 import com.pumpkin1zz.partylink.network.dto.TelemetryDto;
 import com.pumpkin1zz.partylink.server.storage.PartySavedData;
 
-import net.minecraft.Util;
+import net.minecraft.util.Util;
 import net.minecraft.client.*;
+import net.minecraft.client.input.*;
+import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.DeathScreen;
@@ -32,13 +37,13 @@ import net.minecraft.client.gui.screens.options.controls.KeyBindsScreen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
-import net.minecraft.world.entity.animal.Wolf;
-import net.minecraft.world.entity.projectile.Arrow;
-import net.minecraft.world.entity.projectile.ThrownPotion;
+import net.minecraft.world.entity.animal.wolf.Wolf;
+import net.minecraft.world.entity.projectile.arrow.Arrow;
+import net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownSplashPotion;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.EntityHitResult;
@@ -51,7 +56,7 @@ import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.util.FakePlayer;
 import net.neoforged.neoforge.event.server.ServerStartingEvent;
-import net.neoforged.neoforge.network.PacketDistributor;
+import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 
 import org.lwjgl.glfw.GLFW;
 
@@ -64,7 +69,7 @@ import java.util.function.BooleanSupplier;
  * 仅对 Gradle 复制的测试世界运行。按帧等待同步与界面稳定，服务端断言回到整合服线程执行。
  * 每轮对照同一个不可变队伍视图，避免重建队伍或旧客户端缓存掩盖存档错误。
  */
-@Mod(value = "rps", dist = Dist.CLIENT)
+@Mod(value = "rps_clienttest", dist = Dist.CLIENT)
 public final class PartyClientTest {
     private record Step(String name, BooleanSupplier ready, Runnable action) {}
 
@@ -90,18 +95,28 @@ public final class PartyClientTest {
         seeded = true;
         var server = e.getServer();
         var profile = server.getSingleplayerProfile();
-        var id = profile.getId();
-        var data =
-                server.overworld()
-                        .getDataStorage()
-                        .computeIfAbsent(PartySavedData.FACTORY, "rps_parties");
+        var id = profile.id();
+        var data = PartyStorage.open(server, PartySavedData.TYPE);
+        var folder = server.getWorldPath(net.minecraft.world.level.storage.LevelResource.DATA);
+        var legacy = folder.resolve("rps_parties.dat");
+        if (Files.exists(legacy) && !Files.exists(folder.resolve("rps/parties.dat"))) {
+            try {
+                var tag = server.getDataStorage().readTagFromDisk(legacy, null,
+                        net.minecraft.SharedConstants.getCurrentVersion().dataVersion().version());
+                var original = PartySavedData.CODEC.parse(net.minecraft.nbt.NbtOps.INSTANCE,
+                        tag.getCompound("data").orElseThrow()).getOrThrow();
+                check(data.parties().equals(original.parties()), "旧队伍迁移前后不一致");
+            } catch (IOException e1) {
+                throw new UncheckedIOException(e1);
+            }
+        }
         data.replace(
                 List.of(
                         new PartySnapshot(
                                 new PartyId(UUID.randomUUID()),
                                 id,
                                 List.of(
-                                        new PartyMemberRecord(id, profile.getName(), 0),
+                                        new PartyMemberRecord(id, profile.name(), 0),
                                         new PartyMemberRecord(partner, "Partner", 1)))));
     }
 
@@ -117,16 +132,16 @@ public final class PartyClientTest {
      * 同一只狼在前后两次攻击间只改变队内规则，排除无敌帧与虚弱造成的假阳性。
      */
     private void protectedCombat(ServerPlayer dev) {
-        var level = dev.serverLevel();
-        var rules = FriendlyFireRules.open(dev.server);
+        var level = dev.level();
+        var rules = FriendlyFireRules.open(dev.level().getServer());
         var other = new FakePlayer(level, new GameProfile(partner, "Partner"));
         check(rules.setFriendlyFire(other, true).failure() == PartyFailure.NOT_LEADER, "非队长越权");
         check(!rules.allowed(before.partyId().value()), "旧队应默认保护");
         wolf = new Wolf(EntityType.WOLF, level);
-        wolf.setOwnerUUID(partner);
+        wolf.setOwner(other);
         wolf.setTame(true, true);
         wolf.setNoAi(true);
-        wolf.moveTo(dev.getX() + 1, dev.getY(), dev.getZ());
+        wolf.snapTo(dev.getX() + 1, dev.getY(), dev.getZ());
         check(level.addFreshEntity(wolf), "生成驯服狼失败");
         float health = wolf.getHealth();
         dev.attack(wolf);
@@ -141,12 +156,15 @@ public final class PartyClientTest {
         arrow.hit();
         arrow.discard();
         check(wolf.getHealth() == health, "队友宠物受到箭伤");
-        wolf.setTarget(other);
-        check(wolf.getTarget() == other, "原目标未设置");
+        dev.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+        var hostile = EntityType.HUSK.create(level, EntitySpawnReason.COMMAND);
+        wolf.setTarget(hostile);
+        check(wolf.getTarget() == hostile, "原目标未设置");
+        check(wolf.canAttack(dev), "原版已过滤队友目标");
         wolf.setTarget(dev);
         check(wolf.getTarget() == null, "宠物索敌未清空");
-        var potion = new ThrownPotion(level, dev);
-        wolf.hurt(level.damageSources().indirectMagic(potion, dev), 4);
+        var potion = new ThrownSplashPotion(level, dev, Items.SPLASH_POTION.getDefaultInstance());
+        wolf.hurtServer(level, level.damageSources().indirectMagic(potion, dev), 4);
         potion.discard();
         check(wolf.getHealth() < health, "错误拦截喷溅药水");
         wolf.setHealth(health);
@@ -157,7 +175,7 @@ public final class PartyClientTest {
         onServer(
                 dev ->
                         check(
-                                FriendlyFireRules.open(dev.server).allowed(before.partyId().value())
+                                FriendlyFireRules.open(dev.level().getServer()).allowed(before.partyId().value())
                                         == allowed,
                                 "队内友伤规则不匹配"));
     }
@@ -167,28 +185,29 @@ public final class PartyClientTest {
     private Minecraft mc;
     private ClientPartyCache cache;
 
-    public PartyClientTest(net.neoforged.fml.ModContainer container) {
+    public PartyClientTest() {
+        var container = net.neoforged.fml.ModList.get().getModContainerById("rps").orElseThrow();
         if (!"persistence".equals(System.getProperty("rps.clientTest"))) {
             return;
         }
         NeoForge.EVENT_BUS.register(this);
-        PartyApi.registerResourceProvider(new Extra(ResourceLocation.parse("rps:mana"), 1, 13, 0x5e9eff));
+        PartyApi.registerResourceProvider(new Extra(Identifier.parse("rps:mana"), 1, 13, 0x5e9eff));
         PartyApi.registerSubUnitProvider(owner -> distantUnit == null ? List.of() : List.of(distantUnit));
         PartyApi.registerResourceBelow(PartyBarIds.HEALTH, new Extra(THIRST, 0, 13, 0x40afff));
         PartyApi.registerResourceProvider(new Extra(ENERGY, 2, 17, 0xffa536));
         PartyApi.registerResourceProvider(new Extra(FOCUS, 3, 9, 0x43e6ac));
         PartyClientApi.registerResourceRenderer(THIRST, ResourceBarRenderer.iconStrip(
-                ResourceLocation.parse("minecraft:hud/heart/container"),
-                ResourceLocation.parse("rps:heart_blue_half"), ResourceLocation.parse("rps:heart_blue_full")));
+                Identifier.parse("minecraft:hud/heart/container"),
+                Identifier.parse("rps:heart_blue_half"), Identifier.parse("rps:heart_blue_full")));
         PartyApi.registerBadgeProvider(
                 new MemberBadgeProvider() {
                     public int priority() {
                         return 1;
                     }
 
-                    public ResourceLocation resolveBadgeSprite(ServerPlayer player) {
+                    public Identifier resolveBadgeSprite(ServerPlayer player) {
                         return extensions
-                                ? ResourceLocation.parse("minecraft:hud/heart/absorbing_full")
+                                ? Identifier.parse("minecraft:hud/heart/absorbing_full")
                                 : null;
                     }
                 });
@@ -211,12 +230,11 @@ public final class PartyClientTest {
                     scroll(-1);
                     check(!button("rps.configuration.open").active, "主菜单允许拖动");
                     scroll(1);
-                    mc.screen.resize(mc, 320, 240);
+                    mc.screen.resize(320, 240);
                     check(mc.screen.mouseScrolled(160, 120, 0, -1), "小窗口无法滚动");
                     check(mc.screen.mouseScrolled(160, 120, 0, 1), "无法滚回顶部");
                     check(!mc.screen.mouseScrolled(160, 120, 0, 1), "到顶仍消费滚轮");
                     mc.screen.resize(
-                            mc,
                             mc.getWindow().getGuiScaledWidth(),
                             mc.getWindow().getGuiScaledHeight());
                     click("rps.configuration.rules");
@@ -269,9 +287,9 @@ public final class PartyClientTest {
                 () -> mc.player.getArmorValue() == 15 && mc.player.getAbsorptionAmount() > 0,
                 () -> {
                     before = serverView().orElseThrow();
-                    mc.getToasts().clear();
+                    mc.getToastManager().clear();
                     mc.gui.getChat().clearMessages(false);
-                    KeyMapping.click(PartyKeyMappings.OPEN.getKey());
+                    KeyMapping.click(manageKey.getKey());
                 });
         step(
                 "双人队过滤",
@@ -302,6 +320,7 @@ public final class PartyClientTest {
                 "界面配置",
                 () -> mc.screen instanceof PartyConfigScreen,
                 () -> {
+                    shot("06b_config");
                     click("rps.configuration.off");
                     scroll(-1);
                     check(button("rps.configuration.open").active, "世界内布局不可用");
@@ -320,8 +339,8 @@ public final class PartyClientTest {
                 () -> mc.screen instanceof HudLayoutScreen,
                 () -> {
                     var screen = mc.screen;
-                    check(screen.mouseClicked(24, 48, 0), "未选中示例");
-                    screen.mouseDragged(58, 50, 0, 34, 2);
+                    check(screen.mouseClicked(mouse(24, 48), false), "未选中示例");
+                    screen.mouseDragged(mouse(58, 50), 34, 2);
                     screen.mouseScrolled(58, 50, 0, 1);
                 });
         step(
@@ -329,7 +348,7 @@ public final class PartyClientTest {
                 () -> mc.screen instanceof HudLayoutScreen,
                 () -> {
                     shot("02_hud_all_states_preview");
-                    mc.screen.mouseReleased(58, 50, 0);
+                    mc.screen.mouseReleased(mouse(58, 50));
                     click("rps.save");
                 });
         step(
@@ -410,11 +429,10 @@ public final class PartyClientTest {
                             });
                     management = (PartyManageScreen) mc.screen;
                     management.onClose();
-                    command("gamerule doImmediateRespawn false");
-                    command("gamerule naturalRegeneration false");
-                    command("gamerule keepInventory true");
+                    command("gamerule immediate_respawn false");
+                    command("gamerule natural_health_regeneration false");
+                    command("gamerule keep_inventory true");
                     command("effect clear @s");
-                    command("gamemode survival @s");
                 });
         // 原版服务端在出生后的前 60 刻免疫普通伤害，等待生存模式和玩家状态同步。
         step(
@@ -476,7 +494,7 @@ public final class PartyClientTest {
                     command("time set noon");
                     command("weather clear");
                     command("gamemode creative");
-                    command("gamerule doMobSpawning false");
+                    command("gamerule spawn_mobs false");
                 });
         markerSteps();
         step(
@@ -529,7 +547,7 @@ public final class PartyClientTest {
                                     && ClientConfig.scale.get() == 1.05
                                     && ClientConfig.x.get() > 0.025,
                             "布局未恢复");
-                    command("attribute @s minecraft:generic.max_health base set 53");
+                    command("attribute @s minecraft:max_health base set 53");
                     command("effect give @s instant_health 1 4 true");
                     command("effect give @s absorption 180 5 true");
                 });
@@ -580,15 +598,15 @@ public final class PartyClientTest {
                     onServer(
                             dev -> {
                                 monsters.clear();
-                                var mob = EntityType.HUSK.create(dev.serverLevel());
+                                var mob = EntityType.HUSK.create(dev.level(), EntitySpawnReason.COMMAND);
                                 mob.setNoAi(true);
-                                mob.moveTo(dev.getX() + 2, dev.getY(), dev.getZ());
-                                check(dev.serverLevel().addFreshEntity(mob), "解散靶生成失败");
+                                mob.snapTo(dev.getX() + 2, dev.getY(), dev.getZ());
+                                check(dev.level().addFreshEntity(mob), "解散靶生成失败");
                                 monsters.add(mob);
                             });
                     tag(0, TargetMark.STAR);
                     var pos = mc.player.position();
-                    PacketDistributor.sendToServer(
+                    ClientPacketDistributor.sendToServer(
                             new SendPingC2S(
                                     PingKind.LOCATION,
                                     Optional.empty(),
@@ -614,7 +632,7 @@ public final class PartyClientTest {
                 () -> {
                     onServer(dev -> monsters.forEach(Mob::discard));
                     mc.gui.getChat().clearMessages(false);
-                    KeyMapping.click(PartyKeyMappings.OPEN.getKey());
+                    KeyMapping.click(manageKey.getKey());
                 });
         step(
                 "空态",
@@ -628,12 +646,12 @@ public final class PartyClientTest {
                 () -> {
                     onServer(
                             dev -> {
-                                var rules = FriendlyFireRules.open(dev.server);
+                                var rules = FriendlyFireRules.open(dev.level().getServer());
                                 check(
                                         rules.data().allowed(before.partyId().value(), true),
                                         "旧队规则未删除");
                                 var id =
-                                        PartyApi.findParty(dev.server, dev.getUUID())
+                                        PartyApi.findParty(dev.level().getServer(), dev.getUUID())
                                                 .orElseThrow()
                                                 .partyId()
                                                 .value();
@@ -673,14 +691,14 @@ public final class PartyClientTest {
             queried = true;
         }
         if (message.contains("PartyLink")
-                && message.contains(mc.player.getGameProfile().getName())) {
+                && message.contains(mc.player.getGameProfile().name())) {
             info = true;
         }
     }
 
     private SyncMarkersS2C markers = new SyncMarkersS2C(List.of(), List.of());
     private final List<Mob> monsters = new ArrayList<>();
-    private KeyMapping markerKey;
+    private KeyMapping manageKey, markerKey;
 
     @SubscribeEvent
     public void markers(MarkerModule.Received e) {
@@ -688,7 +706,7 @@ public final class PartyClientTest {
     }
 
     private void tag(int i, TargetMark mark) {
-        PacketDistributor.sendToServer(
+        ClientPacketDistributor.sendToServer(
                 new SetTargetMarkC2S(Optional.of(mark), monsters.get(i).getId(), false));
     }
 
@@ -698,12 +716,12 @@ public final class PartyClientTest {
     }
 
     private void partnerCommand(ServerPlayer dev, Mob target, String cmd) {
-        var partnerPlayer = new FakePlayer(dev.serverLevel(), new GameProfile(partner, "Partner"));
-        partnerPlayer.moveTo(target.getX(), target.getY(), target.getZ() - 6, 0, 6);
+        var partnerPlayer = new FakePlayer(dev.level(), new GameProfile(partner, "Partner"));
+        partnerPlayer.snapTo(target.getX(), target.getY(), target.getZ() - 6, 0, 6);
         var hit = LockedTarget.pick(partnerPlayer, 1);
         check(hit.entityId() == target.getId(), "队友射线未命中指定目标 " + hit);
         try {
-            var dispatcher = dev.server.getCommands().getDispatcher();
+            var dispatcher = dev.level().getServer().getCommands().getDispatcher();
             check(dispatcher.execute(cmd, partnerPlayer.createCommandSourceStack()) == 1,
                     "队友指令失败 " + cmd);
         } catch (com.mojang.brigadier.exceptions.CommandSyntaxException e) {
@@ -755,9 +773,9 @@ public final class PartyClientTest {
         }
     }
 
-    private static final ResourceLocation THIRST = ResourceLocation.parse("test:thirst");
-    private static final ResourceLocation ENERGY = ResourceLocation.parse("test:energy");
-    private static final ResourceLocation FOCUS = ResourceLocation.parse("test:focus");
+    private static final Identifier THIRST = Identifier.parse("test:thirst");
+    private static final Identifier ENERGY = Identifier.parse("test:energy");
+    private static final Identifier FOCUS = Identifier.parse("test:focus");
     private final UUID dataId = UUID.randomUUID();
     private Mob companion;
     private int points;
@@ -768,17 +786,17 @@ public final class PartyClientTest {
     private boolean customPortraitDrawn;
 
     private final class Extra implements MemberResourceProvider {
-        private final ResourceLocation id;
+        private final Identifier id;
         private final int order, points, color;
 
-        Extra(ResourceLocation id, int order, int points, int color) {
+        Extra(Identifier id, int order, int points, int color) {
             this.id = id;
             this.order = order;
             this.points = points;
             this.color = color;
         }
 
-        public ResourceLocation id() {
+        public Identifier id() {
             return id;
         }
         public int displayOrder() {
@@ -790,24 +808,24 @@ public final class PartyClientTest {
     }
 
     private void attachUnits(ServerPlayer owner) {
-        var level = owner.serverLevel();
-        companion = EntityType.HUSK.create(level);
+        var level = owner.level();
+        companion = EntityType.HUSK.create(level, EntitySpawnReason.COMMAND);
         companion.setNoAi(true);
-        companion.moveTo(owner.getX() + 3, owner.getY(), owner.getZ());
+        companion.snapTo(owner.getX() + 3, owner.getY(), owner.getZ());
         check(level.addFreshEntity(companion), "附属单位生成失败");
         points = 17;
-        PartyApi.attachSubUnit(owner.server, owner.getUUID(), companion, entity ->
-                SubUnitSnapshot.builder(entity.getUUID(), "沙漠守卫", entity.level().dimension().location())
+        PartyApi.attachSubUnit(owner.level().getServer(), owner.getUUID(), companion, entity ->
+                SubUnitSnapshot.builder(entity.getUUID(), "沙漠守卫", entity.level().dimension().identifier())
                         .alive(points > 0).revivable(true)
                         .bar(ResourceBarData.health(points, 20))
                         .bar(ResourceBarData.hunger(15))
                         .bar(new ResourceBarData(ENERGY, 7, 20, 0xffa536, 2))
-                        .effect(new EffectData(ResourceLocation.parse("minecraft:speed"), 0, -1, false))
+                        .effect(new EffectData(Identifier.parse("minecraft:speed"), 0, -1, false))
                         .build());
-        PartyApi.attachSubUnit(owner.server, owner.getUUID(), dataId, () ->
-                SubUnitSnapshot.builder(dataId, "星火", level.dimension().location())
+        PartyApi.attachSubUnit(owner.level().getServer(), owner.getUUID(), dataId, () ->
+                SubUnitSnapshot.builder(dataId, "星火", level.dimension().identifier())
                         .alive(sparkAlive)
-                        .portrait(ResourceLocation.parse("minecraft:hud/heart/absorbing_full"))
+                        .portrait(Identifier.parse("minecraft:hud/heart/absorbing_full"))
                         .bar(new ResourceBarData(FOCUS, 12, 20, 0x43e6ac, 3)).build());
     }
 
@@ -891,17 +909,17 @@ public final class PartyClientTest {
         step("解绑后复核", this::playing, () -> {
             shot("13_units_removed");
             PartyClientApi.registerResourceRenderer(PartyBarIds.ARMOR, ResourceBarRenderer.solid());
-            var portraitId = ResourceLocation.parse("test:portrait");
+            var portraitId = Identifier.parse("test:portrait");
             PartyClientApi.registerPortraitRenderer(portraitId, (g, context, x, y, size) -> {
-                g.blitSprite(ResourceLocation.parse("rps:heart_purple_full"), x, y, size, size);
+                g.blitSprite(RenderPipelines.GUI_TEXTURED, Identifier.parse("rps:heart_purple_full"), x, y, size, size);
                 customPortraitDrawn = context.id().equals(dataId);
             });
             onServer(dev -> {
-                var dim = dev.level().dimension().location();
+                var dim = dev.level().dimension().identifier();
                 distantUnit = SubUnitSnapshot.builder(companion.getUUID(), "远处守卫", dim)
-                        .entityAvatar(new EntityAvatarRef(companion.getId(), ResourceLocation.parse("minecraft:husk")))
+                        .entityAvatar(new EntityAvatarRef(companion.getId(), Identifier.parse("minecraft:husk")))
                         .bar(ResourceBarData.health(14, 20)).build();
-                PartyApi.attachSubUnit(dev.server, dev.getUUID(), dataId, () ->
+                PartyApi.attachSubUnit(dev.level().getServer(), dev.getUUID(), dataId, () ->
                         SubUnitSnapshot.builder(dataId, "星火", dim).portrait(portraitId)
                                 .bar(ResourceBarData.armor(10)).build());
             });
@@ -912,7 +930,7 @@ public final class PartyClientTest {
             shot("14_units_preview_custom");
             onServer(dev -> {
                 distantUnit = null;
-                PartyApi.detachSubUnit(dev.server, dev.getUUID(), dataId);
+                PartyApi.detachSubUnit(dev.level().getServer(), dev.getUUID(), dataId);
             });
         });
     }
@@ -929,14 +947,14 @@ public final class PartyClientTest {
                                     .orElseThrow();
                     onServer(
                             dev -> {
-                                var world = dev.serverLevel();
+                                var world = dev.level();
                                 int x = dev.getBlockX(), z = dev.getBlockZ();
                                 for (var pos :
                                         BlockPos.betweenClosed(
                                                 x - 14, 169, z - 8, x + 14, 169, z + 20))
                                     world.setBlockAndUpdate(
                                             pos, Blocks.GRASS_BLOCK.defaultBlockState());
-                                dev.teleportTo(world, x + .5, 170, z + .5, Set.of(), 0, 0);
+                                dev.teleportTo(world, x + .5, 170, z + .5, Set.of(), 0, 0, false);
                                 int i = 0;
                                 for (var type :
                                         List.of(
@@ -945,10 +963,10 @@ public final class PartyClientTest {
                                                 EntityType.PILLAGER,
                                                 EntityType.VINDICATOR,
                                                 EntityType.SPIDER)) {
-                                    Mob mob = type.create(world);
+                                    Mob mob = type.create(world, EntitySpawnReason.COMMAND);
                                     mob.setNoAi(true);
                                     mob.setPersistenceRequired();
-                                    mob.moveTo(
+                                    mob.snapTo(
                                             x + .5 + new int[] {0, 4, -4, -7, -9}[i++],
                                             170,
                                             z + 10.5,
@@ -974,7 +992,7 @@ public final class PartyClientTest {
                 () -> mc.screen instanceof MarkerWheelScreen,
                 () -> {
                     shot("01_marker_wheel_entity");
-                    mc.screen.keyReleased(markerKey.getKey().getValue(), 0, 0);
+                    mc.screen.keyReleased(new KeyEvent(markerKey.getKey().getValue(), 0, 0));
                 });
         step("转移标号", () -> tagged(0, TargetMark.ONE), () -> tag(1, TargetMark.ONE));
         step(
@@ -985,7 +1003,7 @@ public final class PartyClientTest {
         step(
                 "击杀",
                 () -> tagged(4, TargetMark.THREE),
-                () -> onServer(dev -> monsters.get(4).kill()));
+                () -> onServer(dev -> monsters.get(4).kill(dev.level())));
         step(
                 "死亡自动清理",
                 () -> markers.marks().isEmpty(),
@@ -1002,7 +1020,7 @@ public final class PartyClientTest {
                 () -> mc.screen instanceof MarkerWheelScreen,
                 () -> {
                     shot("02_marker_wheel_block");
-                    mc.screen.mouseClicked(mc.screen.width / 2, mc.screen.height / 2 + 63, 0);
+                    mc.screen.mouseClicked(mouse(mc.screen.width / 2, mc.screen.height / 2 + 63), false);
                     check(mc.screen == null, "点击取消未关闭轮盘");
                 });
         step(
@@ -1018,7 +1036,7 @@ public final class PartyClientTest {
                 "选择星标点",
                 () -> mc.screen instanceof MarkerWheelScreen,
                 () -> {
-                    mc.screen.mouseClicked(mc.screen.width / 2 - 54, mc.screen.height / 2 + 31, 0);
+                    mc.screen.mouseClicked(mouse(mc.screen.width / 2 - 54, mc.screen.height / 2 + 31), false);
                 });
         step(
                 "带符号标点",
@@ -1160,19 +1178,19 @@ public final class PartyClientTest {
                 .map(KeyBindsList.class::cast)
                 .findFirst()
                 .orElseThrow();
-        list.setScrollAmount(list.getMaxScroll());
+        list.setScrollAmount(list.maxScrollAmount());
         var sorted = Arrays.stream(mc.options.keyMappings).sorted().toList();
         var categories = sorted.stream().map(KeyMapping::getCategory).distinct().toList();
-        String category = "key.categories.rps";
-        int misc = categories.indexOf("key.categories.misc");
+        var category = PartyKeyMappings.CATEGORY;
+        int misc = categories.indexOf(KeyMapping.Category.MISC);
         check(misc >= 0 && categories.indexOf(category) > misc, "PartyLink 分类没有排在杂项之后");
-        check(Component.translatable(category).getString().equals("PartyLink"), "分类翻译错误");
+        check(category.label().getString().equals("PartyLink"), "分类翻译错误");
         var bindings = sorted.stream().filter(k -> category.equals(k.getCategory())).toList();
+        manageKey = bindings.stream().filter(k -> k.getName().equals("key.rps.manage")).findFirst().orElseThrow();
         check(bindings.size() == 2, "PartyLink 分类按键数量不符");
-        check(bindings.stream().anyMatch(k -> k.getName().equals("key.rps.manage")
-                && k.matches(GLFW.GLFW_KEY_P, 0)), "管理队伍未绑定 P");
+        check(manageKey.matches(new KeyEvent(GLFW.GLFW_KEY_P, 0, 0)), "管理队伍未绑定 P");
         check(bindings.stream().anyMatch(k -> k.getName().equals("key.rps.marker")
-                && k.matches(GLFW.GLFW_KEY_V, 0)), "队伍标记未绑定 V");
+                && k.matches(new KeyEvent(GLFW.GLFW_KEY_V, 0, 0))), "队伍标记未绑定 V");
     }
 
     private void step(String name, BooleanSupplier ready, Runnable action) {
@@ -1202,8 +1220,7 @@ public final class PartyClientTest {
     }
 
     private void leave() {
-        mc.level.disconnect();
-        mc.disconnect();
+        mc.disconnectFromWorld(net.minecraft.client.multiplayer.ClientLevel.DEFAULT_QUIT_MESSAGE);
         mc.setScreen(new TitleScreen());
     }
 
@@ -1217,6 +1234,10 @@ public final class PartyClientTest {
         command("party info");
     }
 
+    private static MouseButtonEvent mouse(double x, double y) {
+        return new MouseButtonEvent(x, y, new MouseButtonInfo(0, 0));
+    }
+
     private void slide(double fraction, String expected) {
         var slider =
                 mc.screen.children().stream()
@@ -1226,8 +1247,8 @@ public final class PartyClientTest {
                         .orElseThrow();
         double x = slider.getX() + 4 + (slider.getWidth() - 8) * fraction;
         double y = slider.getY() + 10;
-        check(mc.screen.mouseClicked(x, y, 0), "滑块未响应");
-        mc.screen.mouseReleased(x, y, 0);
+        check(mc.screen.mouseClicked(mouse(x, y), false), "滑块未响应");
+        mc.screen.mouseReleased(mouse(x, y));
         check(slider.getMessage().getString().equals(expected), "滑块显示值不匹配 " + expected);
     }
 
@@ -1265,7 +1286,7 @@ public final class PartyClientTest {
 
     private void click(String key, int index) {
         var button = button(key, index);
-        check(mc.screen.mouseClicked(button.getX() + 5, button.getY() + 5, 0), "按钮未响应 " + key);
+        check(mc.screen.mouseClicked(mouse(button.getX() + 5, button.getY() + 5), false), "按钮未响应 " + key);
     }
 
     private ClientPartyCache screenCache() {
@@ -1290,9 +1311,7 @@ public final class PartyClientTest {
                         () -> {
                             var view = PartyApi.findParty(server, id);
                             var data =
-                                    server.overworld()
-                                            .getDataStorage()
-                                            .computeIfAbsent(PartySavedData.FACTORY, "rps_parties");
+                                    PartyStorage.open(server, PartySavedData.TYPE);
                             check(
                                     view.equals(
                                             data.parties().stream()
@@ -1321,12 +1340,14 @@ public final class PartyClientTest {
 
     private void shot(String name) {
         var dir = Path.of(System.getProperty("rps.screenshots"));
-        try (var image = Screenshot.takeScreenshot(mc.getMainRenderTarget())) {
-            Files.createDirectories(dir);
-            image.writeToFile(dir.resolve(name + ".png"));
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
+        Screenshot.takeScreenshot(mc.getMainRenderTarget(), image -> {
+            try (image) {
+                Files.createDirectories(dir);
+                image.writeToFile(dir.resolve(name + ".png"));
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        });
     }
 
     @SubscribeEvent
@@ -1338,10 +1359,19 @@ public final class PartyClientTest {
         check(mc.mouseHandler instanceof FreeCursor, "鼠标隔离未加载，停止验收");
         check(
                 !mc.mouseHandler.isMouseGrabbed()
-                        && GLFW.glfwGetInputMode(mc.getWindow().getWindow(), GLFW.GLFW_CURSOR)
+                        && GLFW.glfwGetInputMode(mc.getWindow().handle(), GLFW.GLFW_CURSOR)
                                 == GLFW.GLFW_CURSOR_NORMAL,
                 "验收窗口捕获了鼠标");
         if (mc.screen instanceof net.minecraft.client.gui.screens.AccessibilityOnboardingScreen onboarding) onboarding.onClose();
+        if (mc.screen instanceof net.minecraft.client.gui.screens.BackupConfirmScreen) {
+            click("selectWorld.backupJoinSkipButton");
+            return;
+        }
+        if (mc.screen instanceof net.minecraft.client.gui.screens.ConfirmScreen confirm
+                && confirm.getTitle().equals(Component.translatable("upgradeWorld.done"))) {
+            click("gui.yes");
+            return;
+        }
         var next = steps.getFirst();
         long now = System.nanoTime();
         if (now - since > 60_000_000_000L || now - started > 180_000_000_000L) {

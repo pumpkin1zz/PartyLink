@@ -1,5 +1,6 @@
 package com.pumpkin1zz.partylink.server;
 
+import com.pumpkin1zz.partylink.server.storage.PartyStorage;
 import static com.pumpkin1zz.partylink.core.PartyFailure.*;
 
 import com.pumpkin1zz.partylink.api.PartyApi;
@@ -42,9 +43,7 @@ public final class PartyServerRuntime extends PartyApi implements PartyApi.SubUn
     public PartyServerRuntime(MinecraftServer server) {
         this.server = server;
         saved =
-                server.overworld()
-                        .getDataStorage()
-                        .computeIfAbsent(PartySavedData.FACTORY, "rps_parties");
+                PartyStorage.open(server, PartySavedData.TYPE);
         ledger =
                 new PartyLedger(
                         new PartyLedger.Rules(
@@ -53,7 +52,7 @@ public final class PartyServerRuntime extends PartyApi implements PartyApi.SubUn
                                 ServerConfig.memberInvites.get()),
                         saved.parties());
         sync = new PartySyncBroadcaster(server, ledger, online, tracker);
-        attach();
+        attach(server);
     }
 
     public void mount(UUID owner, Entity entity, Function<Entity, SubUnitSnapshot> sample) {
@@ -69,11 +68,7 @@ public final class PartyServerRuntime extends PartyApi implements PartyApi.SubUn
     }
 
     public void close() {
-        detach();
-    }
-
-    protected MinecraftServer server() {
-        return server;
+        detach(server);
     }
 
     protected Optional<PartyView> byMember(UUID id) {
@@ -105,7 +100,7 @@ public final class PartyServerRuntime extends PartyApi implements PartyApi.SubUn
     public void login(ServerPlayer player) {
         var id = player.getUUID();
         online.add(id);
-        var events = ledger.updateKnownName(id, player.getGameProfile().getName()).events();
+        var events = ledger.updateKnownName(id, player.getGameProfile().name()).events();
         if (events.isEmpty()) {
             sync.refresh(id);
         } else {
@@ -132,7 +127,7 @@ public final class PartyServerRuntime extends PartyApi implements PartyApi.SubUn
      */
     public PartyResult<?> execute(ServerPlayer player, String action, UUID target) {
         var id = player.getUUID();
-        String name = player.getGameProfile().getName();
+        String name = player.getGameProfile().name();
         long now = System.currentTimeMillis();
         PartyResult<?> result =
                 switch (action) {
@@ -142,7 +137,7 @@ public final class PartyServerRuntime extends PartyApi implements PartyApi.SubUn
                         yield other == null
                                 ? PartyResult.fail(TARGET_OFFLINE)
                                 : ledger.invite(
-                                        id, name, target, other.getGameProfile().getName(), now);
+                                        id, name, target, other.getGameProfile().name(), now);
                     }
                     case "accept" -> ledger.acceptInvite(id, name, new PartyId(target), now);
                     case "decline" -> ledger.declineInvite(id, new PartyId(target), now);
@@ -209,8 +204,7 @@ public final class PartyServerRuntime extends PartyApi implements PartyApi.SubUn
 
     private Component choice(String key, PartySnapshot party, ChatFormatting color) {
         var click =
-                new ClickEvent(
-                        ClickEvent.Action.RUN_COMMAND, "/party " + key + " " + party.leaderName());
+                new ClickEvent.RunCommand("/party " + key + " " + party.leaderName());
         return Component.literal(" [")
                 .append(Component.translatable("rps." + key))
                 .append("]")

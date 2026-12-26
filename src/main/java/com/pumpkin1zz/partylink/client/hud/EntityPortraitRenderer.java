@@ -1,84 +1,46 @@
 package com.pumpkin1zz.partylink.client.hud;
 
-import com.mojang.blaze3d.platform.Lighting;
-import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.math.Axis;
 import com.pumpkin1zz.partylink.client.state.ClientPartyCache;
 import com.pumpkin1zz.partylink.network.dto.TelemetryDto.EntityAvatar;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.world.entity.*;
 
+import org.joml.Quaternionf;
+import org.joml.Vector2f;
 import org.joml.Vector3f;
 
 record EntityPortraitRenderer(ClientPartyCache cache) {
-    void draw(GuiGraphics g, EntityAvatar avatar, int x, int y, int size) {
+    void draw(GuiGraphicsExtractor g, EntityAvatar avatar, int x, int y, int size) {
         var mc = Minecraft.getInstance();
         var entity = mc.level.getEntity(avatar.entityId());
         if (entity == null || !BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).equals(avatar.entityType())) {
             entity = cache.preview(avatar.entityType());
         }
         if (entity == null) return;
-        var matrix = g.pose().last().pose();
-        var min = matrix.transformPosition(x, y, 0, new Vector3f());
-        var max = matrix.transformPosition(x + size, y + size, 0, new Vector3f());
-        g.enableScissor(Math.round(min.x), Math.round(min.y), Math.round(max.x), Math.round(max.y));
+        var min = g.pose().transformPosition(x, y, new Vector2f());
+        var max = g.pose().transformPosition(x + size, y + size, new Vector2f());
+        int left = Math.round(min.x), top = Math.round(min.y);
+        int right = Math.round(max.x), bottom = Math.round(max.y);
         try {
-            render(g, entity, x, y, size);
-        } finally {
-            g.disableScissor();
-        }
-    }
-
-    private void render(GuiGraphics g, Entity entity, int x, int y, int size) {
-        var dispatcher = Minecraft.getInstance().getEntityRenderDispatcher();
-        var pose = new PoseStack();
-        pose.mulPose(g.pose().last().pose());
-        pose.pushPose();
-        float yaw = entity.getYRot(), pitch = entity.getXRot(), oldYaw = entity.yRotO, oldPitch = entity.xRotO;
-        var living = entity instanceof LivingEntity l ? l : null;
-        float body = 0, oldBody = 0, head = 0, oldHead = 0;
-        if (living != null) {
-            body = living.yBodyRot;
-            oldBody = living.yBodyRotO;
-            head = living.yHeadRot;
-            oldHead = living.yHeadRotO;
-            living.yBodyRot = living.yBodyRotO = living.yHeadRot = living.yHeadRotO = 180;
-        }
-        try {
-            entity.setYRot(180);
-            entity.setXRot(0);
-            entity.yRotO = 180;
-            entity.xRotO = 0;
-            float scale = size / Math.max(entity.getBbWidth(), entity.getBbHeight() * .34f);
-            pose.translate(x + size * .5f, y + size * .45f + entity.getEyeHeight() * scale, 50);
-            pose.scale(scale, scale, -scale);
-            pose.mulPose(Axis.ZP.rotationDegrees(180));
-            Lighting.setupForEntityInInventory();
-            dispatcher.setRenderShadow(false);
-            try {
-                dispatcher.render(entity, 0, 0, 0, 0, 1, pose, g.bufferSource(), LightTexture.FULL_BRIGHT);
-            } catch (RuntimeException failure) {
-                g.drawString(Minecraft.getInstance().font, "?", x, y, 0xffffffff);
+            var renderer = mc.getEntityRenderDispatcher().getRenderer(entity);
+            var state = renderer.createRenderState(entity, 1.0f);
+            state.shadowPieces.clear();
+            state.outlineColor = 0;
+            state.nameTag = null;
+            state.leashStates = null;
+            if (state instanceof LivingEntityRenderState living) {
+                living.bodyRot = 180;
+                living.yRot = living.xRot = 0;
             }
-            g.flush();
-        } finally {
-            dispatcher.setRenderShadow(true);
-            Lighting.setupFor3DItems();
-            pose.popPose();
-            entity.setYRot(yaw);
-            entity.setXRot(pitch);
-            entity.yRotO = oldYaw;
-            entity.xRotO = oldPitch;
-            if (living != null) {
-                living.yBodyRot = body;
-                living.yBodyRotO = oldBody;
-                living.yHeadRot = head;
-                living.yHeadRotO = oldHead;
-            }
+            float scale = (right - left) / Math.max(state.boundingBoxWidth, state.boundingBoxHeight * .34f);
+            var translation = new Vector3f(0, state.eyeHeight - (bottom - top) * .05f / scale, 0);
+            g.entity(state, scale, translation, new Quaternionf().rotateZ((float) Math.PI), null,
+                    left, top, right, bottom);
+        } catch (RuntimeException failure) {
+            g.text(mc.font, "?", x, y, 0xffffffff);
         }
     }
 }

@@ -1,5 +1,6 @@
 package com.pumpkin1zz.partylink;
 
+import com.pumpkin1zz.partylink.api.PartyApi;
 import com.pumpkin1zz.partylink.config.ServerConfig;
 import com.pumpkin1zz.partylink.feature.friendlyfire.FriendlyFireModule;
 import com.pumpkin1zz.partylink.feature.marker.MarkerModule;
@@ -21,6 +22,7 @@ public class PartyLink {
     public static final String MODID = "rps";
 
     public PartyLink(IEventBus bus, ModContainer container) {
+        bus.addListener(PartyApi::registerSession);
         var bridge = new ServerPartyEventBridge();
         NeoForge.EVENT_BUS.register(bridge);
         var marker = new MarkerModule();

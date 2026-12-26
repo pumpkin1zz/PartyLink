@@ -1,6 +1,6 @@
 package com.pumpkin1zz.partylink.api.client;
 
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 enum SolidBarRenderer implements ResourceBarRenderer {
     INSTANCE;
@@ -9,7 +9,7 @@ enum SolidBarRenderer implements ResourceBarRenderer {
         return new BarSize(56, 4);
     }
 
-    public void render(GuiGraphics g, ResourceBarView bar, int x, int y) {
+    public void render(GuiGraphicsExtractor g, ResourceBarView bar, int x, int y) {
         int width = measure(bar).width();
         g.fill(x, y, x + width, y + 3, 0xdd0b1017);
         g.fill(x, y, x + Math.round(width * Math.min(1, bar.current() / bar.max())), y + 3,

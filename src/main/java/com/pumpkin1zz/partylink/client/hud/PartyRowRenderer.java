@@ -1,5 +1,6 @@
 package com.pumpkin1zz.partylink.client.hud;
 
+import net.minecraft.client.renderer.RenderPipelines;
 import com.pumpkin1zz.partylink.api.client.*;
 import com.pumpkin1zz.partylink.client.hud.bar.*;
 import com.pumpkin1zz.partylink.client.state.ClientPartyCache.Row;
@@ -7,16 +8,16 @@ import com.pumpkin1zz.partylink.config.ClientConfig.EffectMode;
 import com.pumpkin1zz.partylink.core.model.PartyMemberRecord;
 import com.pumpkin1zz.partylink.network.dto.TelemetryDto.*;
 
-import net.minecraft.Util;
+import net.minecraft.util.Util;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.PlayerFaceRenderer;
-import net.minecraft.client.renderer.texture.TextureAtlasSprite;
-import net.minecraft.client.resources.PlayerSkin;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.PlayerFaceExtractor;
+import net.minecraft.client.gui.Gui;
+import net.minecraft.world.entity.player.PlayerSkin;
 import net.minecraft.client.resources.language.I18n;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 
 import java.util.*;
@@ -39,7 +40,7 @@ public record PartyRowRenderer(
     private String name() {
         return unit == null ? member.lastKnownName() : unit.name();
     }
-    private ResourceLocation dimension() {
+    private Identifier dimension() {
         return unit == null ? row.data().dimension() : unit.dimension();
     }
 
@@ -49,10 +50,10 @@ public record PartyRowRenderer(
                 unit == null ? row.data().effects() : unit.effects());
     }
 
-    public static final ResourceLocation CROWN =
-            ResourceLocation.fromNamespaceAndPath("rps", "crown");
-    private static final ResourceLocation STATUS_DEAD =
-            ResourceLocation.fromNamespaceAndPath("rps", "status_dead");
+    public static final Identifier CROWN =
+            Identifier.fromNamespaceAndPath("rps", "crown");
+    private static final Identifier STATUS_DEAD =
+            Identifier.fromNamespaceAndPath("rps", "status_dead");
     private static final int GOLD = 0xffffd674, RED = 0xffe05a64, WHITE = 0xfff8f6ee;
 
     private static Minecraft mc() {
@@ -81,8 +82,8 @@ public record PartyRowRenderer(
         return mc().font.width(value);
     }
 
-    private static void icon(GuiGraphics g, String path, int x, int y) {
-        g.blitSprite(ResourceLocation.withDefaultNamespace("hud/" + path), x, y, 9, 9);
+    private static void icon(GuiGraphicsExtractor g, String path, int x, int y) {
+        g.blitSprite(RenderPipelines.GUI_TEXTURED, Identifier.withDefaultNamespace("hud/" + path), x, y, 9, 9);
     }
 
     private String hint() {
@@ -90,42 +91,40 @@ public record PartyRowRenderer(
             return Component.translatable(row == null ? "rps.offline" : "rps.dead").getString();
         }
         var player = mc().player;
-        if (!player.level().dimension().location().equals(dimension())) {
+        if (!player.level().dimension().identifier().equals(dimension())) {
             String key = "dimension." + dimension().toLanguageKey();
             return I18n.exists(key) ? I18n.get(key) : I18n.get("rps.other");
         }
         return "";
     }
 
-    public void portrait(GuiGraphics g, int x, int y, int size) {
+    public void portrait(GuiGraphicsExtractor g, int x, int y, int size) {
         portrait(g, x, y, size, Util.getMillis());
     }
 
-    private void portrait(GuiGraphics g, int x, int y, int size, long now) {
-        var portrait = unit != null ? unit.portrait() : row == null ? Optional.<ResourceLocation>empty() : row.data().portrait();
+    private void portrait(GuiGraphicsExtractor g, int x, int y, int size, long now) {
+        var portrait = unit != null ? unit.portrait() : row == null ? Optional.<Identifier>empty() : row.data().portrait();
         if (portrait.isPresent()) {
             var id = portrait.get();
             var context = new PortraitContext(unit == null ? member.playerId() : unit.id(), name(), unit == null, alive(), dimension());
             PartyClientApi.portraitRenderer(id).ifPresentOrElse(
                     renderer -> renderer.render(g, context, x, y, size),
-                    () -> g.blitSprite(id, x, y, size, size));
+                    () -> g.blitSprite(RenderPipelines.GUI_TEXTURED, id, x, y, size, size));
         } else if (unit == null) {
-            PlayerFaceRenderer.draw(g, skin, x, y, size);
+            PlayerFaceExtractor.extractRenderState(g, skin, x, y, size);
         } else {
             unit.entityAvatar().ifPresent(a -> portraits.draw(g, a, x, y, size));
         }
-        g.pose().pushPose();
-        g.pose().translate(0, 0, 120);
+        g.nextStratum();
         if (row == null) {
             g.fill(x, y, x + size, y + size, 0x80000000);
         } else if (dead()) {
             g.fill(x, y, x + size, y + size, 0xa81c080c);
             int inset = (size - 8) / 2;
-            g.blitSprite(STATUS_DEAD, x + inset, y + inset, 8, 8);
+            g.blitSprite(RenderPipelines.GUI_TEXTURED, STATUS_DEAD, x + inset, y + inset, 8, 8);
         } else if (low()) {
             g.fill(x, y, x + size, y + size, VitalAlert.criticalAvatarTint(now));
         }
-        g.pose().popPose();
     }
 
     private boolean showPortrait(boolean avatar) {
@@ -136,7 +135,7 @@ public record PartyRowRenderer(
         return showPortrait(avatar) || dead() ? 10 : 0;
     }
 
-    private Optional<ResourceLocation> badge() {
+    private Optional<Identifier> badge() {
         return unit != null ? unit.badge() : row == null ? Optional.empty() : row.data().badge();
     }
 
@@ -144,17 +143,17 @@ public record PartyRowRenderer(
         return portraitWidth(avatar) + (badge().isPresent() ? 10 : 0) + (leader ? 11 : 0);
     }
 
-    private void identity(GuiGraphics g, int y, boolean avatar, long now) {
+    private void identity(GuiGraphicsExtractor g, int y, boolean avatar, long now) {
         if (showPortrait(avatar)) {
             portrait(g, 0, y, 8, now);
         } else if (dead()) {
-            g.blitSprite(STATUS_DEAD, 0, y, 8, 8);
+            g.blitSprite(RenderPipelines.GUI_TEXTURED, STATUS_DEAD, 0, y, 8, 8);
         }
         if (badge().isPresent()) {
-            g.blitSprite(badge().get(), portraitWidth(avatar), y, 8, 8);
+            g.blitSprite(RenderPipelines.GUI_TEXTURED, badge().get(), portraitWidth(avatar), y, 8, 8);
         }
         if (leader) {
-            g.blitSprite(CROWN, nameX(avatar) - 11, y, 9, 7);
+            g.blitSprite(RenderPipelines.GUI_TEXTURED, CROWN, nameX(avatar) - 11, y, 9, 7);
         }
     }
 
@@ -178,29 +177,29 @@ public record PartyRowRenderer(
         return list;
     }
 
-    public void summary(GuiGraphics g, int x, int y, int available) {
+    public void summary(GuiGraphicsExtractor g, int x, int y, int available) {
         if (dead()) {
-            g.drawString(mc().font, Component.translatable("rps.dead"), x, y, 0xffff7878);
+            g.text(mc().font, Component.translatable("rps.dead"), x, y, 0xffff7878);
             return;
         }
         if (row == null) {
-            g.drawString(mc().font, Component.translatable("rps.offline"), x, y, 0xffadb3c1);
+            g.text(mc().font, Component.translatable("rps.offline"), x, y, 0xffadb3c1);
             return;
         }
         var stats = stats();
         float scale = Math.min(1f, (float) available / statWidth(stats));
-        g.pose().pushPose();
-        g.pose().translate(x, y, 0);
-        g.pose().scale(scale, scale, 1);
+        g.pose().pushMatrix();
+        g.pose().translate(x, y);
+        g.pose().scale(scale, scale);
         drawStats(g, stats, 0, 0);
-        g.pose().popPose();
+        g.pose().popMatrix();
     }
 
     private static int statWidth(List<Stat> stats) {
         return stats.stream().mapToInt(s -> 18 + width(s.value())).sum();
     }
 
-    private void drawStats(GuiGraphics g, List<Stat> stats, int x, int y) {
+    private void drawStats(GuiGraphicsExtractor g, List<Stat> stats, int x, int y) {
         for (var s : stats) {
             if (s.path().startsWith("heart/")) {
                 icon(g, "heart/container", x, y);
@@ -209,7 +208,7 @@ public record PartyRowRenderer(
                 icon(g, "food_empty" + style().food(), x, y);
             }
             icon(g, s.path(), x, y);
-            g.drawString(mc().font, s.value(), x + 11, y + 1, s.color());
+            g.text(mc().font, s.value(), x + 11, y + 1, s.color());
             x += 18 + width(s.value());
         }
     }
@@ -219,7 +218,7 @@ public record PartyRowRenderer(
 
     public record MeasuredBar(HudBarEntry entry, BarSize size) {}
 
-    private record EffectIcon(TextureAtlasSprite sprite, String label, float alpha) {
+    private record EffectIcon(Identifier sprite, String label, float alpha) {
         int span() {
             return label.isEmpty() ? 9 : 11 + scaled(label, TIME);
         }
@@ -240,12 +239,12 @@ public record PartyRowRenderer(
         return (int) Math.ceil(width(text) * scale);
     }
 
-    private static void text(GuiGraphics g, String value, int x, int y, float scale, int color) {
-        g.pose().pushPose();
-        g.pose().translate(x, y, 0);
-        g.pose().scale(scale, scale, 1);
-        g.drawString(mc().font, value, 0, 0, color);
-        g.pose().popPose();
+    private static void text(GuiGraphicsExtractor g, String value, int x, int y, float scale, int color) {
+        g.pose().pushMatrix();
+        g.pose().translate(x, y);
+        g.pose().scale(scale, scale);
+        g.text(mc().font, value, 0, 0, color);
+        g.pose().popMatrix();
     }
 
     private static float opacity(long ticks) {
@@ -278,10 +277,10 @@ public record PartyRowRenderer(
                                 entry -> {
                                     var holder =
                                             BuiltInRegistries.MOB_EFFECT
-                                                    .getHolder(entry.effect().id())
+                                                    .get(entry.effect().id())
                                                     .orElseThrow();
                                     return new EffectIcon(
-                                            mc().getMobEffectTextures().get(holder),
+                                            Gui.getMobEffectSprite(holder),
                                             strip.timed() ? entry.duration() : "",
                                             opacity(entry.ticks()));
                                 })
@@ -301,7 +300,7 @@ public record PartyRowRenderer(
                 avatar, strip.overflow(), icons, bars);
     }
 
-    public void draw(GuiGraphics g, int y, Layout line) {
+    public void draw(GuiGraphicsExtractor g, int y, Layout line) {
         long now = Util.getMillis();
         identity(g, y, line.avatar(), now);
         int color =
@@ -324,7 +323,7 @@ public record PartyRowRenderer(
         }
         x += 3;
         for (var e : line.effects()) {
-            g.blit(x, y, 0, 8, 8, e.sprite(), 1f, 1f, 1f, e.alpha());
+            g.blitSprite(RenderPipelines.GUI_TEXTURED, e.sprite(), x, y, 8, 8, e.alpha());
             if (!e.label().isEmpty()) {
                 text(g, e.label(), x + 9, y + 2, TIME, WHITE);
             }

@@ -1,9 +1,10 @@
 package com.pumpkin1zz.partylink.client.screen;
 
+import net.minecraft.client.input.MouseButtonEvent;
 import com.pumpkin1zz.partylink.client.hud.*;
 import com.pumpkin1zz.partylink.config.ClientConfig;
 
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
@@ -87,7 +88,7 @@ public final class HudLayoutScreen extends Screen {
         onClose();
     }
 
-    public void renderBackground(GuiGraphics g, int mx, int my, float partial) {
+    public void extractBackground(GuiGraphicsExtractor g, int mx, int my, float partial) {
         g.fill(0, 0, width, height, 0x5004101f);
         var rows =
                 !preview
@@ -108,7 +109,7 @@ public final class HudLayoutScreen extends Screen {
                 PartyListHudLayer.draw(
                         g, rows, x, y, zoom, draft.hunger, draft.armor, draft.avatar, draft.mode);
         if (dragging) {
-            g.renderOutline(8, 8, width - 16, height - 16, 0x99ffffff);
+            g.outline(8, 8, width - 16, height - 16, 0x99ffffff);
             for (int i = 8; i < width - 8; i += 7) {
                 if (bounds.contains(i, height / 2) || bounds.contains(i + 3, height / 2)) {
                     continue;
@@ -122,7 +123,7 @@ public final class HudLayoutScreen extends Screen {
                 g.fill(width / 2, i, width / 2 + 1, i + 4, 0x99f1f5ff);
             }
         }
-        g.renderOutline(
+        g.outline(
                 bounds.x() - 1,
                 bounds.y() - 1,
                 bounds.width() + 2,
@@ -139,7 +140,7 @@ public final class HudLayoutScreen extends Screen {
         int lx = Math.min(bounds.x(), width - font.width(label) - 7);
         int ly = bounds.y() >= 13 ? bounds.y() - 12 : bounds.y() + bounds.height() + 1;
         g.fill(lx, ly, lx + font.width(label) + 7, ly + 11, 0x99000000);
-        g.drawString(font, label, lx + 3, ly + 2, 0xffffffff);
+        g.text(font, label, lx + 3, ly + 2, 0xffffffff);
         int dock =
                 bounds.y() + bounds.height() > height - HEIGHT - 5 && bounds.y() > HEIGHT + 5
                         ? 5
@@ -152,8 +153,8 @@ public final class HudLayoutScreen extends Screen {
             top = dock;
         }
         g.fill(left, top, left + ISLAND, top + HEIGHT, 0x94000000);
-        g.renderOutline(left, top, ISLAND, HEIGHT, 0x33ffffff);
-        g.drawCenteredString(font, Math.round(zoom * 100) + "%", left + 110, top + 9, 0xffffffff);
+        g.outline(left, top, ISLAND, HEIGHT, 0x33ffffff);
+        g.centeredText(font, Math.round(zoom * 100) + "%", left + 110, top + 9, 0xffffffff);
     }
 
     private void scale(double step) {
@@ -165,8 +166,10 @@ public final class HudLayoutScreen extends Screen {
         return true;
     }
 
-    public boolean mouseClicked(double mx, double my, int button) {
-        if (super.mouseClicked(mx, my, button)) {
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        double mx = event.x(), my = event.y();
+        int button = event.button();
+        if (super.mouseClicked(event, doubleClick)) {
             return true;
         }
         if (button != 0 || !bounds.contains(mx, my)) {
@@ -178,9 +181,9 @@ public final class HudLayoutScreen extends Screen {
         return true;
     }
 
-    public boolean mouseReleased(double mx, double my, int button) {
+    public boolean mouseReleased(MouseButtonEvent event) {
         dragging = false;
-        return super.mouseReleased(mx, my, button);
+        return super.mouseReleased(event);
     }
 
     /**
@@ -198,9 +201,10 @@ public final class HudLayoutScreen extends Screen {
         return Math.clamp(position / space, 0, 1);
     }
 
-    public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
+    public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
+        double mx = event.x(), my = event.y();
         if (!dragging) {
-            return super.mouseDragged(mx, my, button, dx, dy);
+            return super.mouseDragged(event, dx, dy);
         }
         if (width > bounds.width()) {
             x = snap(mx - offsetX, width - bounds.width());

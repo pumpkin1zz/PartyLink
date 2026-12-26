@@ -1,14 +1,14 @@
 package com.pumpkin1zz.partylink.feature.marker;
 
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.math.Axis;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.neoforged.neoforge.client.gui.GuiLayer;
 import com.pumpkin1zz.partylink.api.PartyColors;
 
-import net.minecraft.Util;
+import net.minecraft.util.Util;
 import net.minecraft.client.*;
 import net.minecraft.client.gui.*;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.*;
@@ -22,7 +22,7 @@ import java.util.*;
  * 世界渲染结束前复制相机与矩阵，避免 HUD 阶段使用已经切换的正交投影。
  * 标记快照整体替换，动画按接收时的剩余寿命推进。
  */
-public final class MarkerOverlayLayer implements LayeredDraw.Layer {
+public final class MarkerOverlayLayer implements GuiLayer {
     private SyncMarkersS2C data = new SyncMarkersS2C(List.of(), List.of());
     private long received;
     private Vec3 camera;
@@ -39,43 +39,33 @@ public final class MarkerOverlayLayer implements LayeredDraw.Layer {
     }
 
     void capture(RenderLevelStageEvent event) {
-        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES) return;
-        camera = event.getCamera().getPosition();
-        view.set(event.getModelViewMatrix());
-        projection.set(event.getProjectionMatrix());
+        var state = event.getLevelRenderState().cameraRenderState;
+        camera = state.pos;
+        view.set(state.viewRotationMatrix);
+        projection.set(state.projectionMatrix);
     }
 
-    static ResourceLocation sprite(TargetMark mark) {
-        return ResourceLocation.fromNamespaceAndPath("rps", "mark_" + mark.id);
+    static Identifier sprite(TargetMark mark) {
+        return Identifier.fromNamespaceAndPath("rps", "mark_" + mark.id);
     }
 
-    private ScreenProjection project(GuiGraphics g, Vec3 pos) {
+    private ScreenProjection project(GuiGraphicsExtractor g, Vec3 pos) {
         var d = pos.subtract(camera);
         return ScreenProjection.project(
                 d.x, d.y, d.z, view, projection, g.guiWidth(), g.guiHeight(), 26);
     }
 
-    /**
-     * 以 1:1 整数像素绘制灰度模板精灵并按指定 RGB 着色，绘完立即复位全局着色。
-     */
     static void icon(
-            GuiGraphics g, ResourceLocation id, float x, float y, int argb, float alpha) {
-        RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
-        g.setColor(
-                ((argb >>> 16) & 0xff) / 255f,
-                ((argb >>> 8) & 0xff) / 255f,
-                (argb & 0xff) / 255f,
-                alpha);
-        g.blitSprite(id, Math.round(x) - 8, Math.round(y) - 8, 16, 16);
-        g.setColor(1, 1, 1, 1);
+            GuiGraphicsExtractor g, Identifier id, float x, float y, int argb, float alpha) {
+        int color = (Math.round(alpha * 255) << 24) | (argb & 0xffffff);
+        g.blitSprite(RenderPipelines.GUI_TEXTURED, id, Math.round(x) - 8, Math.round(y) - 8, 16, 16, color);
     }
 
     @Override
-    public void render(GuiGraphics g, DeltaTracker dt) {
+    public void render(GuiGraphicsExtractor g, DeltaTracker dt) {
         var mc = Minecraft.getInstance();
         if (mc.level == null || mc.options.hideGui || camera == null) return;
-        String dim = mc.level.dimension().location().toString();
+        String dim = mc.level.dimension().identifier().toString();
         long now = Util.getMillis();
         float partial = dt.getGameTimeDeltaPartialTick(false);
         for (var m : data.marks()) {
@@ -135,7 +125,7 @@ public final class MarkerOverlayLayer implements LayeredDraw.Layer {
                             .map(MarkerOverlayLayer::sprite)
                             .orElseGet(
                                     () ->
-                                            ResourceLocation.fromNamespaceAndPath(
+                                            Identifier.fromNamespaceAndPath(
                                                     "rps",
                                                     p.kind() == PingKind.TARGET
                                                             ? "ping_target"
@@ -157,21 +147,21 @@ public final class MarkerOverlayLayer implements LayeredDraw.Layer {
             g.fill(x - 2, y - 1, x, y + 9, ((int) (alpha * 255) << 24) | (color & 0xffffff));
             g.fill(x, y - 1, x + w + 4, y + 9, (int) (alpha * 170) << 24);
             if (alpha > .02f)
-                g.drawString(mc.font, text, x + 2, y, ((int) (alpha * 255) << 24) | 0xffffff);
+                g.text(mc.font, text, x + 2, y, ((int) (alpha * 255) << 24) | 0xffffff);
         }
     }
 
     /**
      * 箭尖朝向安全框外侧，留出标签所需的内侧空间。
      */
-    private static void arrow(GuiGraphics g, ScreenProjection p, int color, float alpha) {
-        g.pose().pushPose();
-        g.pose().translate(p.x(), p.y(), 0);
-        g.pose().mulPose(Axis.ZP.rotation((float) p.angle()));
+    private static void arrow(GuiGraphicsExtractor g, ScreenProjection p, int color, float alpha) {
+        g.pose().pushMatrix();
+        g.pose().translate(p.x(), p.y());
+        g.pose().rotate((float) p.angle());
         for (int i = 0; i < 7; i++) {
             int h = 6 - i;
             g.fill(9 + i, -h, 10 + i, h + 1, ((int) (alpha * 255) << 24) | (color & 0xffffff));
         }
-        g.pose().popPose();
+        g.pose().popMatrix();
     }
 }

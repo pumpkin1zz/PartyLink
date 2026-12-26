@@ -9,7 +9,7 @@ import io.netty.buffer.Unpooled;
 import io.netty.handler.codec.DecoderException;
 
 import net.minecraft.network.FriendlyByteBuf;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 import org.junit.jupiter.api.Test;
 
@@ -25,7 +25,7 @@ class MemberTelemetrySnapshotTest {
     private MemberTelemetrySnapshot sample(
             int tick, float hp, int x, int ticks, int food, int armor) {
         var effect =
-                new TelemetryDto.Effect(ResourceLocation.parse("minecraft:speed"), 0, ticks, false);
+                new TelemetryDto.Effect(Identifier.parse("minecraft:speed"), 0, ticks, false);
         return new MemberTelemetrySnapshot(
                 new TelemetryDto(
                         id,
@@ -35,7 +35,7 @@ class MemberTelemetrySnapshotTest {
                         true,
                         food,
                         armor,
-                        ResourceLocation.parse("minecraft:overworld"),
+                        Identifier.parse("minecraft:overworld"),
                         x,
                         64,
                         0,
@@ -81,11 +81,11 @@ class MemberTelemetrySnapshotTest {
     }
 
     private MemberTelemetrySnapshot extended(int tick, int ticks, float hp, boolean alive, int count) {
-        var sprite = ResourceLocation.parse("test:icon");
+        var sprite = Identifier.parse("test:icon");
         var bars = new ArrayList<Bar>();
-        for (int i = 0; i < 5; i++) bars.add(new Bar(ResourceLocation.parse("test:b"+i), 12, 20, 0xabcdef, i));
+        for (int i = 0; i < 5; i++) bars.add(new Bar(Identifier.parse("test:b"+i), 12, 20, 0xabcdef, i));
         var unitBars = new ArrayList<>(bars);
-        unitBars.set(0, new Bar(ResourceLocation.parse("rps:health"), hp, 20, 0xff0000, 0));
+        unitBars.set(0, new Bar(Identifier.parse("rps:health"), hp, 20, 0xff0000, 0));
         var unit = new SubUnit(id, "守卫", alive, sprite, Optional.of(new EntityAvatar(321, sprite)),
                 Optional.of(sprite), Optional.empty(), List.of(new Effect(sprite, 0, ticks, true)), unitBars);
         return new MemberTelemetrySnapshot(new TelemetryDto(id, 20, 20, 0, true, 15, 7, sprite,

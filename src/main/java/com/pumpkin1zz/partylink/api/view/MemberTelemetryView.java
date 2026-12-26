@@ -1,6 +1,6 @@
 package com.pumpkin1zz.partylink.api.view;
 
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 import java.util.UUID;
 
@@ -12,7 +12,7 @@ public record MemberTelemetryView(
         boolean alive,
         int food,
         int armor,
-        ResourceLocation dimension,
+        Identifier dimension,
         int x,
         int y,
         int z) {}

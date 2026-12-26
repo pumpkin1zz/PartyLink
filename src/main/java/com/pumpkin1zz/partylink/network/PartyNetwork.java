@@ -3,12 +3,10 @@ package com.pumpkin1zz.partylink.network;
 import com.pumpkin1zz.partylink.network.c2s.*;
 import com.pumpkin1zz.partylink.network.s2c.*;
 
-import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 
 import java.util.UUID;
-import java.util.function.Consumer;
 
 /**
  * 公共端只知道载荷契约。客户端入口安装接收器，专服不加载任何客户端类。
@@ -18,15 +16,6 @@ public final class PartyNetwork {
         void handle(ServerPlayer sender, String action, UUID target);
     }
 
-    private static Consumer<CustomPacketPayload> receiver;
-
-    public static void receiveWith(Consumer<CustomPacketPayload> client) {
-        receiver = client;
-    }
-
-    /**
-     * 载荷按方向注册，处理器在主线程执行。客户端不能提供操作者身份，也不能调用管理员命令。
-     */
     public static void register(PayloadRegistrar reg, Handler handler) {
         reg.playToServer(
                 CreatePartyC2S.TYPE,
@@ -62,17 +51,9 @@ public final class PartyNetwork {
                 DisbandPartyC2S.CODEC,
                 (v, c) ->
                         handler.handle((ServerPlayer) c.player(), "disband", c.player().getUUID()));
-        reg.playToClient(
-                SyncPartyStateS2C.TYPE, SyncPartyStateS2C.CODEC, (v, c) -> receiver.accept(v));
-        reg.playToClient(
-                SyncTelemetryDeltaS2C.TYPE,
-                SyncTelemetryDeltaS2C.CODEC,
-                (v, c) -> receiver.accept(v));
-        reg.playToClient(
-                SyncPendingInvitesS2C.TYPE,
-                SyncPendingInvitesS2C.CODEC,
-                (v, c) -> receiver.accept(v));
-        reg.playToClient(
-                PartyFeedbackS2C.TYPE, PartyFeedbackS2C.CODEC, (v, c) -> receiver.accept(v));
+        reg.playToClient(SyncPartyStateS2C.TYPE, SyncPartyStateS2C.CODEC);
+        reg.playToClient(SyncTelemetryDeltaS2C.TYPE, SyncTelemetryDeltaS2C.CODEC);
+        reg.playToClient(SyncPendingInvitesS2C.TYPE, SyncPendingInvitesS2C.CODEC);
+        reg.playToClient(PartyFeedbackS2C.TYPE, PartyFeedbackS2C.CODEC);
     }
 }
