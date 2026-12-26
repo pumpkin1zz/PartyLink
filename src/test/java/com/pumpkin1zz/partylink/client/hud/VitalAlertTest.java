@@ -2,6 +2,8 @@ package com.pumpkin1zz.partylink.client.hud;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import com.pumpkin1zz.partylink.client.hud.bar.VitalAlert;
+
 import org.junit.jupiter.api.Test;
 
 class VitalAlertTest {

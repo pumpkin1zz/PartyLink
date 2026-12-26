@@ -3,7 +3,6 @@ package com.pumpkin1zz.partylink.network;
 import com.pumpkin1zz.partylink.core.model.*;
 import com.pumpkin1zz.partylink.network.dto.*;
 import com.pumpkin1zz.partylink.network.dto.TelemetryDto.*;
-
 import io.netty.handler.codec.DecoderException;
 
 import net.minecraft.network.FriendlyByteBuf;
@@ -116,22 +115,72 @@ public final class PartyWire {
         b.writeInt(t.x());
         b.writeInt(t.y());
         b.writeInt(t.z());
-        b.writeCollection(
-                t.effects(),
-                (buf, e) ->
-                        buf.writeUtf(e.id().toString(), 256)
-                                .writeVarInt(e.amplifier())
-                                .writeVarInt(e.ticks())
-                                .writeBoolean(e.harmful()));
-        b.writeCollection(
-                t.bars(),
-                (buf, r) -> {
-                    buf.writeUtf(r.id().toString(), 256);
-                    buf.writeFloat(r.current());
-                    buf.writeFloat(r.max());
-                    buf.writeInt(r.color());
-                });
-        b.writeOptional(t.badge(), (buf, id) -> buf.writeUtf(id.toString(), 256));
+        writeContent(b, t.effects(), t.bars(), t.badge(), t.portrait());
+        b.writeCollection(t.subUnits(), (buf, unit) -> {
+            buf.writeUUID(unit.id()).writeUtf(unit.name(), 256).writeBoolean(unit.alive());
+            buf.writeUtf(unit.dimension().toString(), 256);
+            buf.writeOptional(unit.entityAvatar(), (f, avatar) ->
+                    f.writeVarInt(avatar.entityId()).writeUtf(avatar.entityType().toString(), 256));
+            writeContent(buf, unit.effects(), unit.bars(), unit.badge(), unit.portrait());
+        });
+    }
+
+    private static void writeContent(FriendlyByteBuf b, List<Effect> effects, List<Bar> bars,
+            Optional<ResourceLocation> badge, Optional<ResourceLocation> portrait) {
+        b.writeCollection(effects, (buf, e) -> buf.writeUtf(e.id().toString(), 256)
+                .writeVarInt(e.amplifier()).writeVarInt(e.ticks()).writeBoolean(e.harmful()));
+        b.writeCollection(bars, (buf, r) -> {
+            buf.writeUtf(r.id().toString(), 256);
+            buf.writeFloat(r.current());
+            buf.writeFloat(r.max());
+            buf.writeInt(r.color());
+            buf.writeByte(r.slot());
+        });
+        b.writeOptional(badge, (buf, id) -> buf.writeUtf(id.toString(), 256));
+        b.writeOptional(portrait, (buf, id) -> buf.writeUtf(id.toString(), 256));
+    }
+
+    private static <T> List<T> unboundedList(FriendlyByteBuf b, int minBytesPerEntry, Function<FriendlyByteBuf, T> reader) {
+        int size = b.readVarInt();
+        check(size >= 0 && size <= b.readableBytes() / minBytesPerEntry);
+        var values = new ArrayList<T>();
+        for (int i = 0; i < size; i++) values.add(reader.apply(b));
+        return values;
+    }
+
+    private static List<Effect> effects(FriendlyByteBuf b) {
+        return list(b, 12, f -> new Effect(resource(f), range(f, 0, 255), range(f, -1, Integer.MAX_VALUE), flag(f)));
+    }
+
+    private static List<Bar> bars(FriendlyByteBuf b) {
+        return unboundedList(b, 14, f -> {
+            var id = resource(f);
+            float current = number(f, false), max = number(f, true);
+            int color = f.readInt(), slot = f.readUnsignedByte();
+            check(slot <= 4);
+            return new Bar(id, current, max, color, slot);
+        });
+    }
+
+    private static Optional<ResourceLocation> sprite(FriendlyByteBuf b) {
+        return flag(b) ? Optional.of(resource(b)) : Optional.empty();
+    }
+
+    private static List<SubUnit> units(FriendlyByteBuf b) {
+        var ids = new HashSet<UUID>();
+        return unboundedList(b, 25, f -> {
+            var id = f.readUUID();
+            check(ids.add(id));
+            var name = f.readUtf(256);
+            check(!name.isBlank());
+            boolean alive = flag(f);
+            var dimension = resource(f);
+            var avatar = flag(f) ? Optional.of(new EntityAvatar(f.readVarInt(), resource(f))) : Optional.<EntityAvatar>empty();
+            var effects = effects(f);
+            var bars = bars(f);
+            var badge = sprite(f);
+            return new SubUnit(id, name, alive, dimension, avatar, sprite(f), badge, effects, bars);
+        });
     }
 
     public static List<TelemetryDto> telemetries(FriendlyByteBuf b) {
@@ -154,25 +203,7 @@ public final class PartyWire {
                             buf.readInt(),
                             buf.readInt(),
                             buf.readInt(),
-                            list(
-                                    buf,
-                                    12,
-                                    f ->
-                                            new Effect(
-                                                    resource(f),
-                                                    range(f, 0, 255),
-                                                    range(f, -1, Integer.MAX_VALUE),
-                                                    flag(f))),
-                            list(
-                                    buf,
-                                    2,
-                                    f ->
-                                            new Bar(
-                                                    resource(f),
-                                                    number(f, false),
-                                                    number(f, true),
-                                                    f.readInt())),
-                            flag(buf) ? Optional.of(resource(buf)) : Optional.empty());
+                            effects(buf), bars(buf), sprite(buf), sprite(buf), units(buf));
                 });
     }
 }

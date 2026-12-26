@@ -45,6 +45,23 @@ class PartyApiTest {
                 };
         PartyApi.registerResourceProvider(resource);
         PartyApi.registerBadgeProvider(badge);
+        PartyApi.registerResourceAbove(PartyBarIds.HEALTH, resource);
+        PartyApi.registerResourceBelow(PartyBarIds.SHIELD, resource);
+        assertTrue(PartyApi.placements().contains(new BarPlacement(resource, PartyBarIds.HEALTH, true)));
+        assertTrue(PartyApi.placements().contains(new BarPlacement(resource, PartyBarIds.SHIELD, false)));
+        SubUnitProvider units = owner -> List.of();
+        PartyApi.registerSubUnitProvider(units);
+        assertTrue(PartyApi.unitProviders().contains(units));
+        var portrait = new MemberPortraitProvider() {
+            public int priority() {
+                return 1;
+            }
+            public ResourceLocation resolvePortrait(ServerPlayer owner) {
+                return null;
+            }
+        };
+        PartyApi.registerPortraitProvider(portrait);
+        assertTrue(PartyApi.portraits().contains(portrait));
         assertFalse(before.contains(resource));
         assertTrue(PartyApi.resources().contains(resource));
         assertTrue(PartyApi.badges().contains(badge));

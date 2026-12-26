@@ -24,6 +24,19 @@ public record PartyListHudLayer(ClientPartyCache cache) implements LayeredDraw.L
     }
 
     public List<PartyRowRenderer> rows(boolean showSelf, boolean first, boolean showOffline) {
+        var result = new ArrayList<PartyRowRenderer>();
+        var portraits = new EntityPortraitRenderer(cache);
+        for (var player : playerRows(showSelf, first, showOffline)) {
+            result.add(player);
+            if (player.row() == null) continue;
+            for (var unit : player.row().data().subUnits()) {
+                result.add(new PartyRowRenderer(player.member(), false, false, null, player.row(), unit, portraits));
+            }
+        }
+        return result;
+    }
+
+    public List<PartyRowRenderer> playerRows(boolean showSelf, boolean first, boolean showOffline) {
         if (cache.party().isEmpty()) {
             return List.of();
         }
@@ -105,7 +118,7 @@ public record PartyListHudLayer(ClientPartyCache cache) implements LayeredDraw.L
                             player.getBlockZ(),
                             effects,
                             List.of(),
-                            Optional.empty());
+                            Optional.empty(), Optional.empty(), List.of());
             rows.add(
                     new PartyRowRenderer(
                             new PartyMemberRecord(id, names.get(i), i),
@@ -174,7 +187,10 @@ public record PartyListHudLayer(ClientPartyCache cache) implements LayeredDraw.L
         g.pose().scale((float) scale, (float) scale, 1);
         int offset = 0;
         for (var line : lines) {
+            g.pose().pushPose();
+            g.pose().translate(line.renderer().indent(), 0, 0);
             line.renderer().draw(g, offset, line);
+            g.pose().popPose();
             offset += line.height();
         }
         g.pose().popPose();

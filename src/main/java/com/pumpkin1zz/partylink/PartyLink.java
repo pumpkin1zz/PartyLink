@@ -29,7 +29,7 @@ public class PartyLink {
         NeoForge.EVENT_BUS.register(fire);
         bus.addListener(
                 (RegisterPayloadHandlersEvent e) -> {
-                    var registrar = e.registrar("4");
+                    var registrar = e.registrar("5");
                     PartyNetwork.register(registrar, bridge::handleIntent);
                     fire.register(registrar);
                     marker.register(registrar);

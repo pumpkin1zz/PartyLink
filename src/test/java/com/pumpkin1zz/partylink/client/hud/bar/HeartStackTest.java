@@ -1,7 +1,6 @@
-package com.pumpkin1zz.partylink.client.hud;
+package com.pumpkin1zz.partylink.client.hud.bar;
 
-import static com.pumpkin1zz.partylink.client.hud.HeartStack.Palette.*;
-
+import static com.pumpkin1zz.partylink.client.hud.bar.HeartStack.Palette.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 import org.junit.jupiter.api.Test;

@@ -74,7 +74,7 @@ public final class PartyManageScreen extends PartyScreen {
     protected void init() {
         revision = cache.revision();
         feedbackVisible = (cache.feedbackColor() >>> 24) > 3;
-        rows = hud.rows(true, ClientConfig.selfFirst.get(), true);
+        rows = hud.playerRows(true, ClientConfig.selfFirst.get(), true);
         leader = rows.stream().anyMatch(r -> r.self() && r.leader());
         confirm &= leader;
         invites = cache.invites();
@@ -161,7 +161,7 @@ public final class PartyManageScreen extends PartyScreen {
         if (revision != cache.revision() || ruleBox.changed()) {
             refresh();
         } else {
-            rows = hud.rows(true, ClientConfig.selfFirst.get(), true);
+            rows = hud.playerRows(true, ClientConfig.selfFirst.get(), true);
         }
         background(g, mx, my, tick, 38);
         for (var box : boxes) {

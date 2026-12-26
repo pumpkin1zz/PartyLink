@@ -2,8 +2,9 @@ package com.pumpkin1zz.partylink.server.telemetry;
 
 import com.pumpkin1zz.partylink.api.telemetry.*;
 import com.pumpkin1zz.partylink.api.view.MemberTelemetryView;
-import com.pumpkin1zz.partylink.network.dto.TelemetryDto;
+import com.pumpkin1zz.partylink.core.BarOrder;
 import com.pumpkin1zz.partylink.network.dto.TelemetryDto.*;
+import com.pumpkin1zz.partylink.network.dto.TelemetryDto;
 
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
@@ -16,21 +17,38 @@ import java.util.*;
  */
 public final class PartyTelemetryTracker {
     private final Map<UUID, MemberTelemetrySnapshot> sent = new HashMap<>();
-    private final List<MemberResourceProvider> resources;
-    private final List<MemberBadgeProvider> badges;
+    private record Scheduled(MemberResourceProvider provider, int slot) {}
 
-    public PartyTelemetryTracker(
-            List<MemberResourceProvider> resources, List<MemberBadgeProvider> badges) {
-        this.resources =
-                resources.stream()
-                        .sorted(
-                                Comparator.comparingInt(MemberResourceProvider::displayOrder)
-                                        .thenComparing(MemberResourceProvider::id))
-                        .toList();
-        this.badges =
-                badges.stream()
-                        .sorted(Comparator.comparingInt(MemberBadgeProvider::priority).reversed())
-                        .toList();
+    private final List<Scheduled> resources = new ArrayList<>();
+    private final List<MemberBadgeProvider> badges;
+    private final List<MemberPortraitProvider> portraits;
+    private final List<SubUnitProvider> providers;
+    private final SubUnitMountTable mounts;
+
+    public PartyTelemetryTracker(List<BarPlacement> placements, List<MemberBadgeProvider> badges,
+            List<MemberPortraitProvider> portraits, List<SubUnitProvider> providers, SubUnitMountTable mounts) {
+        this.mounts = mounts;
+        this.providers = providers;
+        this.badges = badges.stream().sorted(Comparator.comparingInt(MemberBadgeProvider::priority).reversed()).toList();
+        this.portraits = portraits.stream().sorted(Comparator.comparingInt(MemberPortraitProvider::priority).reversed()).toList();
+        var nodes = new ArrayList<BarOrder.Node<ResourceLocation>>();
+        var byId = new HashMap<ResourceLocation, List<MemberResourceProvider>>();
+        for (var id : PartyBarIds.BUILT_INS) {
+            nodes.add(new BarOrder.Node<>(id, 0, nodes.size(), null, false));
+        }
+        for (var placement : placements) {
+            var provider = placement.provider();
+            var id = provider.id();
+            if (!PartyBarIds.BUILT_INS.contains(id) && !byId.containsKey(id)) {
+                nodes.add(new BarOrder.Node<>(id, 1, provider.displayOrder(), placement.anchor(), placement.above()));
+            }
+            byId.computeIfAbsent(id, k -> new ArrayList<>()).add(provider);
+        }
+        int slot = 0;
+        for (var id : BarOrder.resolve(nodes)) {
+            if (PartyBarIds.BUILT_INS.contains(id)) slot++;
+            for (var provider : byId.getOrDefault(id, List.of())) resources.add(new Scheduled(provider, slot));
+        }
     }
 
     public void forget(UUID id) {
@@ -41,27 +59,62 @@ public final class PartyTelemetryTracker {
         return Optional.ofNullable(sent.get(id)).map(MemberTelemetrySnapshot::view);
     }
 
+    private static boolean validId(ResourceLocation id) {
+        return id != null && id.toString().length() <= 256;
+    }
+
+    private static boolean valid(ResourceBarData bar) {
+        return bar != null && validId(bar.id()) && bar.max() > 0 && Float.isFinite(bar.max())
+                && bar.current() >= 0 && Float.isFinite(bar.current());
+    }
+
+    private static Bar bar(ResourceBarData data, int slot) {
+        return new Bar(data.id(), data.current(), data.max(), data.colorRgb(), slot);
+    }
+
     List<Bar> bars(ServerPlayer player) {
-        return resources.stream()
-                .map(r -> r.sample(player))
-                .filter(Objects::nonNull)
-                .filter(
-                        r ->
-                                r.max() > 0
-                                        && Float.isFinite(r.max())
-                                        && Float.isFinite(r.current())
-                                        && r.current() >= 0
-                                        && r.id().toString().length() <= 256)
-                .limit(2)
-                .map(r -> new Bar(r.id(), r.current(), r.max(), r.colorRgb()))
-                .toList();
+        var result = new ArrayList<Bar>();
+        for (var entry : resources) {
+            var sampled = entry.provider().sample(player);
+            if (valid(sampled)) result.add(bar(sampled, entry.slot()));
+        }
+        return result;
+    }
+
+    Optional<ResourceLocation> portrait(ServerPlayer player) {
+        return portraits.stream().map(p -> p.resolvePortrait(player))
+                .filter(PartyTelemetryTracker::validId).findFirst();
+    }
+
+    List<SubUnit> units(UUID owner, ServerPlayer player) {
+        var units = new LinkedHashMap<UUID, SubUnit>();
+        for (var unit : mounts.sample(owner)) addUnit(units, unit);
+        for (var provider : providers) {
+            var supplied = provider.sample(player);
+            if (supplied != null) supplied.forEach(unit -> addUnit(units, unit));
+        }
+        return List.copyOf(units.values());
+    }
+
+    private static void addUnit(Map<UUID, SubUnit> units, SubUnitSnapshot unit) {
+        if (unit == null || !unit.alive() && !unit.revivable()) return;
+        if (unit.id() == null || units.containsKey(unit.id()) || unit.name() == null
+                || unit.name().isBlank() || unit.name().length() > 256 || !validId(unit.dimension())) return;
+        var effects = unit.effects().stream().filter(e -> validId(e.id()) && e.amplifier() >= 0
+                && e.amplifier() <= 255 && e.ticks() >= -1).limit(12)
+                .map(e -> new Effect(e.id(), e.amplifier(), e.ticks(), e.harmful())).toList();
+        var bars = unit.bars().stream().filter(PartyTelemetryTracker::valid).map(b -> bar(b, 0)).toList();
+        var avatar = unit.entityAvatar().filter(a -> validId(a.entityType()))
+                .map(a -> new EntityAvatar(a.entityId(), a.entityType()));
+        units.put(unit.id(), new SubUnit(unit.id(), unit.name(), unit.alive(), unit.dimension(), avatar,
+                unit.portrait().filter(PartyTelemetryTracker::validId),
+                unit.badge().filter(PartyTelemetryTracker::validId), effects, bars));
     }
 
     Optional<ResourceLocation> badge(ServerPlayer player) {
         return badges.stream()
                 .map(b -> b.resolveBadgeSprite(player))
-                .filter(Objects::nonNull)
-                .filter(id -> id.toString().length() <= 256)
+                .filter(PartyTelemetryTracker::validId)
                 .findFirst();
     }
 
@@ -104,7 +157,7 @@ public final class PartyTelemetryTracker {
                         player.getBlockZ(),
                         effects,
                         bars(player),
-                        badge(player));
+                        badge(player), portrait(player), units(id, player));
         var snapshot = new MemberTelemetrySnapshot(dto, tick);
         if (!full && !snapshot.dirty(sent.get(id))) {
             return Optional.empty();

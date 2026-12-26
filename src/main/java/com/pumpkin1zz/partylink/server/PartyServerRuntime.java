@@ -4,29 +4,35 @@ import static com.pumpkin1zz.partylink.core.PartyFailure.*;
 
 import com.pumpkin1zz.partylink.api.PartyApi;
 import com.pumpkin1zz.partylink.api.event.PartyEvents;
+import com.pumpkin1zz.partylink.api.telemetry.SubUnitSnapshot;
 import com.pumpkin1zz.partylink.api.view.*;
 import com.pumpkin1zz.partylink.config.ServerConfig;
 import com.pumpkin1zz.partylink.core.*;
-import com.pumpkin1zz.partylink.core.event.PartyDomainEvent;
 import com.pumpkin1zz.partylink.core.event.PartyDomainEvent.*;
+import com.pumpkin1zz.partylink.core.event.PartyDomainEvent;
 import com.pumpkin1zz.partylink.core.model.*;
 import com.pumpkin1zz.partylink.server.storage.PartySavedData;
 import com.pumpkin1zz.partylink.server.sync.PartySyncBroadcaster;
 import com.pumpkin1zz.partylink.server.telemetry.PartyTelemetryTracker;
+import com.pumpkin1zz.partylink.server.telemetry.SubUnitMountTable;
 
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.*;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
 import net.neoforged.neoforge.common.NeoForge;
 
 import java.util.*;
+import java.util.function.*;
 
 /**
  * 每次启动独立装配。命令、界面和登录事件在同一线程提交，先更新存档再发布事件。
  */
-public final class PartyServerRuntime extends PartyApi {
-    private final PartyTelemetryTracker tracker = new PartyTelemetryTracker(resources(), badges());
+public final class PartyServerRuntime extends PartyApi implements PartyApi.SubUnitHost {
+    private final SubUnitMountTable mounts = new SubUnitMountTable();
+    private final PartyTelemetryTracker tracker = new PartyTelemetryTracker(
+            placements(), badges(), portraits(), unitProviders(), mounts);
     private final PartySyncBroadcaster sync;
     private final MinecraftServer server;
     private final PartyLedger ledger;
@@ -48,6 +54,18 @@ public final class PartyServerRuntime extends PartyApi {
                         saved.parties());
         sync = new PartySyncBroadcaster(server, ledger, online, tracker);
         attach();
+    }
+
+    public void mount(UUID owner, Entity entity, Function<Entity, SubUnitSnapshot> sample) {
+        mounts.attach(server, owner, entity, sample);
+    }
+
+    public void mount(UUID owner, UUID id, Supplier<SubUnitSnapshot> sample) {
+        mounts.attach(owner, id, sample);
+    }
+
+    public void unmount(UUID owner, UUID id) {
+        mounts.detach(owner, id);
     }
 
     public void close() {

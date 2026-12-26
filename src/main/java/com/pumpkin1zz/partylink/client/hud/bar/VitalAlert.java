@@ -1,8 +1,5 @@
-package com.pumpkin1zz.partylink.client.hud;
+package com.pumpkin1zz.partylink.client.hud.bar;
 
-/**
- * 危急态的头像、名字和心槽共享客户端节拍，复活提示独立慢呼吸。
- */
 public final class VitalAlert {
     public static boolean isCritical(boolean alive, float hp, float max) {
         return alive && max > 0f && hp <= max * .25f;

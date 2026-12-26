@@ -4,6 +4,7 @@ import com.mojang.authlib.GameProfile;
 import com.mojang.logging.LogUtils;
 import com.pumpkin1zz.partylink.api.PartyApi;
 import com.pumpkin1zz.partylink.api.PartyColors;
+import com.pumpkin1zz.partylink.api.client.*;
 import com.pumpkin1zz.partylink.api.event.PartyEvents;
 import com.pumpkin1zz.partylink.api.telemetry.*;
 import com.pumpkin1zz.partylink.api.view.PartyView;
@@ -50,10 +51,9 @@ import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.util.FakePlayer;
 import net.neoforged.neoforge.event.server.ServerStartingEvent;
+import net.neoforged.neoforge.network.PacketDistributor;
 
 import org.lwjgl.glfw.GLFW;
-import org.lwjgl.glfw.GLFWKeyCallback;
-import net.neoforged.neoforge.network.PacketDistributor;
 
 import java.io.*;
 import java.nio.file.*;
@@ -172,20 +172,14 @@ public final class PartyClientTest {
             return;
         }
         NeoForge.EVENT_BUS.register(this);
-        PartyApi.registerResourceProvider(
-                new MemberResourceProvider() {
-                    public ResourceLocation id() {
-                        return ResourceLocation.parse("rps:mana");
-                    }
-
-                    public int displayOrder() {
-                        return 1;
-                    }
-
-                    public ResourceBarData sample(ServerPlayer player) {
-                        return extensions ? new ResourceBarData(id(), 65, 100, 0x5e9eff, 1) : null;
-                    }
-                });
+        PartyApi.registerResourceProvider(new Extra(ResourceLocation.parse("rps:mana"), 1, 13, 0x5e9eff));
+        PartyApi.registerSubUnitProvider(owner -> distantUnit == null ? List.of() : List.of(distantUnit));
+        PartyApi.registerResourceBelow(PartyBarIds.HEALTH, new Extra(THIRST, 0, 13, 0x40afff));
+        PartyApi.registerResourceProvider(new Extra(ENERGY, 2, 17, 0xffa536));
+        PartyApi.registerResourceProvider(new Extra(FOCUS, 3, 9, 0x43e6ac));
+        PartyClientApi.registerResourceRenderer(THIRST, ResourceBarRenderer.iconStrip(
+                ResourceLocation.parse("minecraft:hud/heart/container"),
+                ResourceLocation.parse("rps:heart_blue_half"), ResourceLocation.parse("rps:heart_blue_full")));
         PartyApi.registerBadgeProvider(
                 new MemberBadgeProvider() {
                     public int priority() {
@@ -551,11 +545,12 @@ public final class PartyClientTest {
                 () -> info && cache.rows().get(mc.player.getUUID()).data().badge().isPresent(),
                 () -> {
                     check(
-                            cache.rows().get(mc.player.getUUID()).data().bars().size() == 1,
+                            cache.rows().get(mc.player.getUUID()).data().bars().size() == 4,
                             "资源条未同步");
                     verifyRule(true);
                     command("party friendlyfire");
                 });
+        extensionSteps();
         step(
                 "查询持久化规则",
                 () -> queried,
@@ -654,7 +649,6 @@ public final class PartyClientTest {
                 this::title,
                 () -> {
                     LogUtils.getLogger().info("PartyLink 验收通过");
-                    GLFW.glfwSetKeyCallback(mc.getWindow().getWindow(), keyboard);
                     mc.stop();
                 });
     }
@@ -686,7 +680,6 @@ public final class PartyClientTest {
 
     private SyncMarkersS2C markers = new SyncMarkersS2C(List.of(), List.of());
     private final List<Mob> monsters = new ArrayList<>();
-    private GLFWKeyCallback keyboard;
     private KeyMapping markerKey;
 
     @SubscribeEvent
@@ -760,6 +753,168 @@ public final class PartyClientTest {
         if (event.getScreen() instanceof MarkerWheelScreen wheel) {
             wheel.mouseMoved(wheel.width / 2, wheel.height / 2 - 63);
         }
+    }
+
+    private static final ResourceLocation THIRST = ResourceLocation.parse("test:thirst");
+    private static final ResourceLocation ENERGY = ResourceLocation.parse("test:energy");
+    private static final ResourceLocation FOCUS = ResourceLocation.parse("test:focus");
+    private final UUID dataId = UUID.randomUUID();
+    private Mob companion;
+    private int points;
+    private boolean sparkAlive = true;
+    private double savedX, savedY, savedScale;
+    private boolean flashCaptured;
+    private SubUnitSnapshot distantUnit;
+    private boolean customPortraitDrawn;
+
+    private final class Extra implements MemberResourceProvider {
+        private final ResourceLocation id;
+        private final int order, points, color;
+
+        Extra(ResourceLocation id, int order, int points, int color) {
+            this.id = id;
+            this.order = order;
+            this.points = points;
+            this.color = color;
+        }
+
+        public ResourceLocation id() {
+            return id;
+        }
+        public int displayOrder() {
+            return order;
+        }
+        public ResourceBarData sample(ServerPlayer player) {
+            return extensions ? new ResourceBarData(id, points, 20, color, order) : null;
+        }
+    }
+
+    private void attachUnits(ServerPlayer owner) {
+        var level = owner.serverLevel();
+        companion = EntityType.HUSK.create(level);
+        companion.setNoAi(true);
+        companion.moveTo(owner.getX() + 3, owner.getY(), owner.getZ());
+        check(level.addFreshEntity(companion), "附属单位生成失败");
+        points = 17;
+        PartyApi.attachSubUnit(owner.server, owner.getUUID(), companion, entity ->
+                SubUnitSnapshot.builder(entity.getUUID(), "沙漠守卫", entity.level().dimension().location())
+                        .alive(points > 0).revivable(true)
+                        .bar(ResourceBarData.health(points, 20))
+                        .bar(ResourceBarData.hunger(15))
+                        .bar(new ResourceBarData(ENERGY, 7, 20, 0xffa536, 2))
+                        .effect(new EffectData(ResourceLocation.parse("minecraft:speed"), 0, -1, false))
+                        .build());
+        PartyApi.attachSubUnit(owner.server, owner.getUUID(), dataId, () ->
+                SubUnitSnapshot.builder(dataId, "星火", level.dimension().location())
+                        .alive(sparkAlive)
+                        .portrait(ResourceLocation.parse("minecraft:hud/heart/absorbing_full"))
+                        .bar(new ResourceBarData(FOCUS, 12, 20, 0x43e6ac, 3)).build());
+    }
+
+    private boolean captureFlash() {
+        if (!flashCaptured) {
+            var row = cache.rows().get(mc.player.getUUID());
+            long elapsed = Util.getMillis() - row.damagedAt(row.data().subUnits().getFirst().id());
+            if (elapsed < 400 && elapsed / 100 % 2 == 0) {
+                shot("09_units_flash");
+                flashCaptured = true;
+            }
+        }
+        return flashCaptured;
+    }
+
+    private void extensionSteps() {
+        step("挂载附属单位", this::playing, () -> {
+            savedX = ClientConfig.x.get();
+            savedY = ClientConfig.y.get();
+            savedScale = ClientConfig.scale.get();
+            ClientConfig.resourceBarOrder.set(List.of());
+            ClientConfig.x.set(.06);
+            ClientConfig.y.set(.15);
+            mc.gui.getChat().clearMessages(false);
+            onServer(this::attachUnits);
+        });
+        step("实体与精灵头像", () -> vitals().subUnits().size() == 2, () -> {
+            var hud = new PartyListHudLayer(cache);
+            var rows = hud.rows(true, true, true);
+            check(rows.size() == 3 && hud.playerRows(true, true, true).size() == 1, "附属单位进入管理页");
+            check(rows.get(1).indent() == 6 && rows.get(2).indent() == 6, "缩进错误");
+            var bars = rows.getFirst().measure(true, true, true, ClientConfig.EffectMode.ALL).bars();
+            check(bars.get(0).entry().id().equals(PartyBarIds.HEALTH) && bars.get(1).entry().id().equals(THIRST), "血条锚点错误");
+            var ref = vitals().subUnits().getFirst().entityAvatar().orElseThrow();
+            check(mc.level.getEntity(ref.entityId()) != null, "实体未同步");
+            shot("07_units_anchored");
+            ClientConfig.resourceBarOrder.set(List.of(ENERGY.toString(), PartyBarIds.HUNGER.toString()));
+            ClientConfig.x.set(.73);
+            ClientConfig.y.set(.56);
+            ClientConfig.scale.set(1.45);
+        });
+        step("配置覆写与缩放", this::playing, () -> {
+            var rows = new PartyListHudLayer(cache).rows(true, true, true);
+            for (var row : rows.subList(0, 2)) {
+                var bars = row.measure(true, true, true, ClientConfig.EffectMode.ALL).bars();
+                check(bars.get(0).entry().id().equals(ENERGY) && bars.get(1).entry().id().equals(PartyBarIds.HUNGER), "覆写顺序错误");
+            }
+            shot("08_units_override");
+            onServer(dev -> points = 4);
+        });
+        step("附属单位受伤", this::captureFlash, () -> {
+            shot("10_units_critical");
+            onServer(dev -> points = 0);
+        });
+        step("阵亡头像覆层", () -> !vitals().subUnits().getFirst().alive(), () -> {
+            var line = new PartyListHudLayer(cache).rows(true, true, true).get(1)
+                    .measure(true, true, true, ClientConfig.EffectMode.ALL);
+            check(line.bars().isEmpty() && line.height() == 13 && line.status().equals("等待复活"), "阵亡单位未压缩为等待复活单行");
+            shot("11_units_dead");
+            onServer(dev -> sparkAlive = false);
+        });
+        step("不可复活单位死亡摘除", () -> vitals().subUnits().size() == 1, () -> {
+            check(!vitals().subUnits().getFirst().alive() && !vitals().subUnits().getFirst().id().equals(dataId)
+                    && new PartyListHudLayer(cache).rows(true, true, true).size() == 2, "不可复活单位死亡后仍占行");
+            shot("11b_units_expired");
+            ClientConfig.showSelf.set(false);
+        });
+        step("随主人隐藏", this::playing, () -> {
+            check(new PartyListHudLayer(cache).rows(ClientConfig.showSelf.get(), true, true).isEmpty(), "附属单位未隐藏");
+            shot("12_units_hidden");
+            ClientConfig.showSelf.set(true);
+            onServer(dev -> companion.discard());
+        });
+        step("自动摘除与解绑", () -> vitals().subUnits().isEmpty(), () -> {
+            check(cache.rows().get(mc.player.getUUID()).unitHits().isEmpty(), "受击缓存残留");
+            ClientConfig.resourceBarOrder.set(List.of());
+            ClientConfig.x.set(savedX);
+            ClientConfig.y.set(savedY);
+            ClientConfig.scale.set(savedScale);
+        });
+        step("解绑后复核", this::playing, () -> {
+            shot("13_units_removed");
+            PartyClientApi.registerResourceRenderer(PartyBarIds.ARMOR, ResourceBarRenderer.solid());
+            var portraitId = ResourceLocation.parse("test:portrait");
+            PartyClientApi.registerPortraitRenderer(portraitId, (g, context, x, y, size) -> {
+                g.blitSprite(ResourceLocation.parse("rps:heart_purple_full"), x, y, size, size);
+                customPortraitDrawn = context.id().equals(dataId);
+            });
+            onServer(dev -> {
+                var dim = dev.level().dimension().location();
+                distantUnit = SubUnitSnapshot.builder(companion.getUUID(), "远处守卫", dim)
+                        .entityAvatar(new EntityAvatarRef(companion.getId(), ResourceLocation.parse("minecraft:husk")))
+                        .bar(ResourceBarData.health(14, 20)).build();
+                PartyApi.attachSubUnit(dev.server, dev.getUUID(), dataId, () ->
+                        SubUnitSnapshot.builder(dataId, "星火", dim).portrait(portraitId)
+                                .bar(ResourceBarData.armor(10)).build());
+            });
+        });
+        step("展示缓存与自定义头像", () -> vitals().subUnits().size() == 2 && customPortraitDrawn, () -> {
+            var ref = vitals().subUnits().getLast().entityAvatar().orElseThrow();
+            check(mc.level.getEntity(ref.entityId()) == null, "未使用远距展示实例");
+            shot("14_units_preview_custom");
+            onServer(dev -> {
+                distantUnit = null;
+                PartyApi.detachSubUnit(dev.server, dev.getUUID(), dataId);
+            });
+        });
     }
 
     private void markerSteps() {
@@ -998,8 +1153,6 @@ public final class PartyClientTest {
      * 按原版列表使用的比较器检查分类顺序，再滚到末尾核对实际渲染。
      */
     private void openKeyBinds() {
-        // 验收通过 KeyMapping 驱动输入，避免窗口接收到的真实按键提前触发轮盘。
-        keyboard = GLFW.glfwSetKeyCallback(mc.getWindow().getWindow(), null);
         var screen = new KeyBindsScreen(mc.screen, mc.options);
         mc.setScreen(screen);
         var list = screen.children().stream()
@@ -1188,6 +1341,7 @@ public final class PartyClientTest {
                         && GLFW.glfwGetInputMode(mc.getWindow().getWindow(), GLFW.GLFW_CURSOR)
                                 == GLFW.GLFW_CURSOR_NORMAL,
                 "验收窗口捕获了鼠标");
+        if (mc.screen instanceof net.minecraft.client.gui.screens.AccessibilityOnboardingScreen onboarding) onboarding.onClose();
         var next = steps.getFirst();
         long now = System.nanoTime();
         if (now - since > 60_000_000_000L || now - started > 180_000_000_000L) {

@@ -7,8 +7,11 @@ import com.pumpkin1zz.partylink.network.s2c.*;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.*;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.Entity;
 
 import java.util.*;
 
@@ -16,7 +19,28 @@ import java.util.*;
  * 客户端仅接受服务端投影。效果以接收时的本地游戏刻为起点，邀请则按真实时间过期。
  */
 public final class ClientPartyCache {
-    public record Row(TelemetryDto data, long receivedTick, long damagedAt) {}
+    public record Row(TelemetryDto data, long receivedTick, long damagedAt, Map<UUID, Long> unitHits) {
+        public Row(TelemetryDto data, long receivedTick, long damagedAt) {
+            this(data, receivedTick, damagedAt, Map.of());
+        }
+
+        public long damagedAt(UUID unit) {
+            return unitHits.getOrDefault(unit, -400L);
+        }
+    }
+
+    private final Map<ResourceLocation, Entity> previews = new HashMap<>();
+    private net.minecraft.client.multiplayer.ClientLevel previewLevel;
+
+    public Entity preview(ResourceLocation type) {
+        var level = Minecraft.getInstance().level;
+        if (previewLevel != level) {
+            previews.clear();
+            previewLevel = level;
+        }
+        return previews.computeIfAbsent(type, id ->
+                BuiltInRegistries.ENTITY_TYPE.getOptional(id).map(t -> t.create(level)).orElse(null));
+    }
 
     private final Map<UUID, PlayerSkin> skins = new HashMap<>();
     private long feedbackAt;
@@ -46,7 +70,21 @@ public final class ClientPartyCache {
         if (old != null && t.hp() < old.data().hp()) {
             hit = Util.getMillis();
         }
-        rows.put(t.id(), new Row(t, Minecraft.getInstance().level.getGameTime(), hit));
+        var hits = new HashMap<UUID, Long>();
+        if (old != null && !t.subUnits().isEmpty()) {
+            var previous = new HashMap<UUID, Float>();
+            for (var unit : old.data().subUnits()) {
+                unit.health().ifPresent(bar -> previous.put(unit.id(), bar.current()));
+            }
+            for (var unit : t.subUnits()) {
+                unit.health().ifPresent(bar -> {
+                    var hp = previous.get(unit.id());
+                    if (hp != null && bar.current() < hp) hits.put(unit.id(), Util.getMillis());
+                    else if (old.unitHits().containsKey(unit.id())) hits.put(unit.id(), old.damagedAt(unit.id()));
+                });
+            }
+        }
+        rows.put(t.id(), new Row(t, Minecraft.getInstance().level.getGameTime(), hit, Map.copyOf(hits)));
     }
 
     private Optional<PartySnapshot> party = Optional.empty();
@@ -94,6 +132,8 @@ public final class ClientPartyCache {
         party = Optional.empty();
         rows.clear();
         skins.clear();
+        previews.clear();
+        previewLevel = null;
         invites = List.of();
         feedback = Component.empty();
         feedbackColor = 0;

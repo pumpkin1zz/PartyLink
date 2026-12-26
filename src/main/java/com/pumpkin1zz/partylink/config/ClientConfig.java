@@ -1,6 +1,9 @@
 package com.pumpkin1zz.partylink.config;
 
+import net.minecraft.resources.ResourceLocation;
 import net.neoforged.neoforge.common.ModConfigSpec;
+
+import java.util.List;
 
 public final class ClientConfig {
     public enum EffectMode {
@@ -26,5 +29,8 @@ public final class ClientConfig {
     public static final ModConfigSpec.DoubleValue x = B.defineInRange("x", 0.025, 0.0, 1.0);
     public static final ModConfigSpec.DoubleValue y = B.defineInRange("y", 0.18, 0.0, 1.0);
     public static final ModConfigSpec.DoubleValue scale = B.defineInRange("scale", 1.0, 0.5, 1.5);
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> resourceBarOrder =
+            B.defineListAllowEmpty("resourceBarOrder", List::of, () -> "",
+                    v -> v instanceof String s && ResourceLocation.tryParse(s) != null);
     public static final ModConfigSpec SPEC = B.build();
 }
