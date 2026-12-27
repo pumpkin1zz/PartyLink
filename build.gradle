@@ -2,6 +2,7 @@ plugins {
     id 'java-library'
     id 'maven-publish'
     id 'net.neoforged.moddev' version '2.0.151'
+    id 'me.modmuss50.mod-publish-plugin' version '2.2.1'
     id 'idea'
 }
 
@@ -164,5 +165,56 @@ idea {
     module {
         downloadSources = true
         downloadJavadoc = true
+    }
+}
+
+def changelogVersionPattern = java.util.regex.Pattern.quote(mod_version.toString())
+def releaseChangelog = providers.fileContents(layout.projectDirectory.file('CHANGELOG.md')).asText.map { text ->
+    def normalized = text.replace('\r\n', '\n')
+    def matcher = (normalized =~ /(?ms)^##\s+v?${changelogVersionPattern}\b[^\n]*\n(.*?)(?=^##\s+|\z)/)
+    if (matcher.find()) {
+        return matcher.group(1).trim()
+    }
+    def firstSection = (normalized =~ /(?ms)^##\s+[^\n]*\n(.*?)(?=^##\s+|\z)/)
+    return firstSection.find() ? firstSection.group(1).trim() : normalized.trim()
+}
+
+publishMods {
+    file = tasks.named('jar').flatMap { it.archiveFile }
+    version = "${mod_version}+${minecraft_version}"
+    displayName = "${mod_name} ${mod_version} (NeoForge ${minecraft_version})"
+    changelog = releaseChangelog
+    type = providers.gradleProperty('releaseType')
+            .map { me.modmuss50.mpp.ReleaseType.of(it) }
+            .orElse(STABLE)
+    modLoaders.add('neoforge')
+    dryRun = providers.gradleProperty('publishDryRun')
+            .map { it.toBoolean() }
+            .orElse(false)
+
+    curseforge {
+        projectId = providers.environmentVariable('CURSEFORGE_PROJECT_ID')
+        accessToken = providers.environmentVariable('CURSEFORGE_TOKEN')
+        minecraftVersions.add(minecraft_version)
+        javaVersions.add(JavaVersion.VERSION_21)
+        client = true
+        server = true
+        changelogType = 'markdown'
+    }
+
+    modrinth {
+        projectId = providers.environmentVariable('MODRINTH_PROJECT_ID')
+        accessToken = providers.environmentVariable('MODRINTH_TOKEN')
+        minecraftVersions.add(minecraft_version)
+        environment = CLIENT_AND_SERVER
+    }
+
+    github {
+        repository = providers.environmentVariable('GITHUB_REPOSITORY').orElse('pumpkin1zz/PartyLink')
+        accessToken = providers.environmentVariable('GITHUB_TOKEN')
+        commitish = providers.environmentVariable('GITHUB_SHA')
+                .orElse(providers.environmentVariable('GITHUB_REF_NAME'))
+                .orElse('1.21.1')
+        tagName = "v${mod_version}-mc${minecraft_version}"
     }
 }
