@@ -57,8 +57,8 @@ public final class PartyQueryExample {
 | `PartyApi.findParty(server, playerId)` | `Optional<PartyView>` | Find the party containing the player |
 | `PartyApi.getParty(server, partyId)` | `Optional<PartyView>` | Look up a party by `PartyId` |
 | `PartyApi.areInSameParty(server, uuidA, uuidB)` | `boolean` | Check whether two players belong to the same party |
-| `PartyApi.getTelemetry(server, playerId)` | `Optional<MemberTelemetryView>` | Latest health, absorption, alive flag, food, armor, dimension, and position |
-| `PartyColors.of(playerId)` | `int` (ARGB) | Deterministic player color, safe on any thread/side |
+| `PartyApi.getTelemetry(server, playerId)` | `Optional<MemberTelemetryView>` | Latest synced snapshot of 11 base player vitals (health, max health, absorption, alive, food, armor, dimension, coordinates; does not include custom resource bars or sub-units) |
+| `PartyColors.of(playerId)` | `int` (ARGB) | Deterministic player color derived from UUID (matches PartyLink pings and marker wheel), safe on any thread/side |
 
 ## 2. Party Lifecycle Events (`PartyEvents`)
 

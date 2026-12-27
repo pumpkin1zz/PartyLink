@@ -57,8 +57,8 @@ public final class PartyQueryExample {
 | `PartyApi.findParty(server, playerId)` | `Optional<PartyView>` | 按玩家 UUID 查找其所在队伍 |
 | `PartyApi.getParty(server, partyId)` | `Optional<PartyView>` | 按 `PartyId` 查找队伍 |
 | `PartyApi.areInSameParty(server, uuidA, uuidB)` | `boolean` | 判断两名玩家是否在同一队伍 |
-| `PartyApi.getTelemetry(server, playerId)` | `Optional<MemberTelemetryView>` | 获取成员最新血量、吸收盾、存活状态、饥饿、护甲、维度与坐标 |
-| `PartyColors.of(playerId)` | `int`（ARGB） | 固定玩家代表色，无 Minecraft 依赖，双端任意线程可调 |
+| `PartyApi.getTelemetry(server, playerId)` | `Optional<MemberTelemetryView>` | 获取成员最近一次同步的 11 项基础状态（血量/上限、吸收盾、存活、饥饿、护甲、维度、坐标；不含第三方扩展资源条与附属单位） |
+| `PartyColors.of(playerId)` | `int`（ARGB） | 按玩家 UUID 算出的专属颜色（与 PartyLink 标点/轮盘同色），不依赖 Minecraft，双端任意线程可调 |
 
 ## 2. 监听队伍变更事件（`PartyEvents`）
 

@@ -8,9 +8,9 @@ PartyLink 本身不内置具体宠物模组的逻辑，而是开放了一套通�
 
 | 入口方法 | 适合的场景 | 生命周期与头像特性 |
 | --- | --- | --- |
-| `PartyApi.attachSubUnit(server, owner, entity, sample)` | **按事件挂载真实实体**（召唤物生成、随从绑定） | 持有实体弱引用，**自动填充 3D 生物头像**，跨维度同 `UUID` 自动续接；实体彻底移出世界或 `sample` 返回 `null` 时自动摘除 |
-| `PartyApi.attachSubUnit(server, owner, unitId, supplier)` | **逻辑随从 / 可复活宠物**（实体死后可能从世界消失，但 HUD 要保留「等待复活」） | 持续有效，直到手动 `detachSubUnit`、`supplier` 返回 `null` 或返回 `alive(false).revivable(false)` |
-| `PartyApi.registerSubUnitProvider(provider)` | **统一按主人枚举一组随从**（例如存在玩家附件里的随从列表） | 每次同步调用 `sample(ServerPlayer owner)`；与 `attachSubUnit` 按 `UUID` 去重（`attachSubUnit` 优先） |
+| `PartyApi.attachSubUnit(server, owner, entity, sample)` | **手动挂一只实体**（召唤物生成、随从绑定时顺手挂上去） | 持有实体弱引用，**自动填充默认生物头像**，跨维度同 `UUID` 自动续接；实体彻底移出世界或 `sample` 返回 `null` 时自动摘除 |
+| `PartyApi.attachSubUnit(server, owner, unitId, supplier)` | **手动挂一只逻辑随从 / 可复活宠物**（实体死后可能从世界消失，但 HUD 要保留「等待复活」） | 持续有效，直到手动 `detachSubUnit`、`supplier` 返回 `null` 或返回 `alive(false).revivable(false)` |
+| `PartyApi.registerSubUnitProvider(provider)` | **不想手动挂摘**（你的模组本身已经维护了一份“玩家当前随从名单”） | 模组启动时注册一次，PartyLink 每次同步 HUD 时主动把玩家传给你问「现在有哪些随从」，直接返回列表就行；如果同一只随从既用 `attachSubUnit` 挂过又在列表里返回（相同 UUID），不会画两遍，以 `attachSubUnit` 的为准 |
 
 ## 2. `SubUnitSnapshot.Builder` 字段说明
 
@@ -21,8 +21,8 @@ PartyLink 本身不内置具体宠物模组的逻辑，而是开放了一套通�
 | `.alive(boolean)` | `true` | 是否存活 |
 | `.revivable(boolean)` | `false` | 死亡后是否保留「等待复活」 |
 | `.bar(ResourceBarData)` | 空 | 可多次添加；复用 `ResourceBarData.health/shield/hunger/armor` 或任意自定义条 |
-| `.portrait(@Nullable Identifier)` | `null` | 指定自定义头像（支持 `MemberPortraitRenderer` 或 GUI 精灵）；**留空则自动渲染默认 3D 生物头像** |
-| `.entityAvatar(EntityAvatarRef)` | `null` | 传 `Entity` 挂载时会自动填好；用 `UUID` 或 `SubUnitProvider` 时如需默认 3D 头像则手动传入 `new EntityAvatarRef(entity.getId(), BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()))` |
+| `.portrait(@Nullable Identifier)` | `null` | 指定自定义头像（支持 2D GUI 精灵或 `MemberPortraitRenderer`）；**留空则自动用生物模型截取正脸当头像** |
+| `.entityAvatar(EntityAvatarRef)` | `null` | 传 `Entity` 挂载时会自动填好；用 `UUID` 或 `SubUnitProvider` 时如需默认生物头像，则手动传入 `new EntityAvatarRef(entity.getId(), BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()))` |
 | `.badge(@Nullable Identifier)` | `null` | 附属单位专属小徽章（GUI 精灵） |
 | `.effect(EffectData)` | 空 | 状态效果图标（最多 12 个；`ticks = -1` 表示无限时长） |
 
@@ -37,7 +37,7 @@ PartyLink 本身不内置具体宠物模组的逻辑，而是开放了一套通�
 
 ## 4. 完整示例
 
-### 示例一：普通召唤物（死亡自动消失 + 默认 3D 头像）
+### 示例一：普通召唤物（死亡自动消失 + 默认生物头像）
 
 ```java
 import com.pumpkin1zz.partylink.api.PartyApi;
@@ -62,7 +62,7 @@ public final class SummonMountExample {
                     )
                     .alive(living.isAlive())
                     // 不设 revivable(true) -> 死亡后直接移除
-                    // 不设 portrait(...) -> 自动渲染该生物的 3D 头像
+                    // 不设 portrait(...) -> 自动截取该生物正脸当头像
                     .bar(ResourceBarData.health(living.getHealth(), living.getMaxHealth()))
                     .bar(new ResourceBarData(ENERGY_ID, 60f, 100f, 0x38bdf8, 0))
                     .build();
@@ -116,8 +116,10 @@ public final class RevivablePetExample {
 }
 ```
 
-## 5. 默认 3D 头像的远距离处理
+## 5. 默认生物头像怎么画出来的（以及远距离处理）
 
-- 附属单位在客户端视野内时，直接用 `EntityAvatarRef.entityId()` 渲染实时实体（包含当前装备与外观）。
-- 附属单位超出追踪距离或不在同一维度时，客户端自动根据 `EntityAvatarRef.entityType()` 创建展示实例渲染 3D 头像，不会显示空白。
-- 当主人被客户端隐藏（例如关掉 `showSelf` 或主人离线且不显示离线队员）时，名下的附属单位会一起隐藏。
+玩家皮肤的脸固定在贴图同一块像素里，所以可以直接切 2D 图；但狼、铁傀儡以及各种模组生物没有统一贴图布局。因此当你留空 `portrait` 时，PartyLink 会直接借用物品栏渲染实体的机制，把生物模型摆正、自动对准头部位置裁进小头像框里——**不用专门画 2D 图标也能兼容任意模组生物**（如果你自己画了 2D 图标，传 `portrait(...)` 就会改用你的图）。
+
+- **生物在客户端视野内**：直接用 `EntityAvatarRef.entityId()` 截取实时实体的正脸（穿了装备、染了色都能看到）。
+- **生物跑太远或跨维度**：客户端自动按 `EntityAvatarRef.entityType()` 生成默认展示实例来截正脸，头像不会变空白。
+- **随主人显隐**：当主人被客户端隐藏（例如关掉 `showSelf` 或主人离线且不显示离线队员）时，名下的附属单位会一起隐藏。

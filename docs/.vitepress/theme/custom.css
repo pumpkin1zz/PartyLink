@@ -1,0 +1,157 @@
+/* 桌面端侧边栏右边缘坐标与 VitePress 默认布局保持同公式 */
+:root {
+  --pl-sidebar-edge: var(--vp-sidebar-width);
+}
+
+@media (min-width: 1440px) {
+  :root {
+    --pl-sidebar-edge: calc(
+      (100vw - (var(--vp-layout-max-width) - 64px)) / 2 + var(--vp-sidebar-width) - 32px
+    );
+  }
+}
+
+/* 移动端隐藏桌面侧边栏控制，保留 VitePress 原生抽屉菜单 */
+.pl-sidebar-toggle,
+.pl-sidebar-resizer {
+  display: none;
+}
+
+@media (min-width: 960px) {
+  /* 侧边栏收起/展开按钮 */
+  .pl-sidebar-toggle {
+    position: fixed;
+    top: calc((var(--vp-nav-height) - 28px) / 2);
+    left: calc(var(--pl-sidebar-edge) - 38px);
+    z-index: 35;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--vp-c-text-2);
+    cursor: pointer;
+    transition: background-color 0.15s, color 0.15s, border-color 0.15s, left 0.2s ease, top 0.2s ease;
+  }
+
+  .pl-sidebar-toggle:hover {
+    color: var(--vp-c-text-1);
+    background: var(--vp-c-default-soft);
+    border-color: var(--vp-c-divider);
+  }
+
+  /* 收起后停靠在正文左侧上方，随时一键展开 */
+  .pl-sidebar-toggle.is-collapsed {
+    top: calc(var(--vp-nav-height) + 14px);
+    left: 14px;
+    width: 32px;
+    height: 32px;
+    background: var(--vp-c-bg-elv);
+    border-color: var(--vp-c-divider);
+    box-shadow: var(--vp-shadow-2);
+  }
+
+  .pl-sidebar-toggle.is-collapsed:hover {
+    color: var(--vp-c-brand-1);
+    border-color: var(--vp-c-brand-1);
+  }
+
+  /* 侧边栏右边缘拖拽手柄 */
+  .pl-sidebar-resizer {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: calc(var(--pl-sidebar-edge) - 4px);
+    z-index: 32;
+    display: block;
+    width: 8px;
+    cursor: col-resize;
+    touch-action: none;
+  }
+
+  .pl-sidebar-resizer::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 3px;
+    width: 2px;
+    background: transparent;
+    transition: background-color 0.15s;
+  }
+
+  .pl-sidebar-resizer:hover::after,
+  .pl-sidebar-resizer.is-dragging::after {
+    background: var(--vp-c-brand-1);
+  }
+
+  /* 拖动时禁止选中文字和过渡延迟 */
+  html.pl-sidebar-resizing {
+    user-select: none;
+    cursor: col-resize;
+  }
+
+  html.pl-sidebar-resizing * {
+    transition: none !important;
+  }
+
+  /* 收起侧边栏后的桌面端布局重排 */
+  html.pl-sidebar-collapsed .VPSidebar {
+    transform: translateX(-100%);
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  html.pl-sidebar-collapsed .VPContent.has-sidebar,
+  html.pl-sidebar-collapsed .VPFooter.has-sidebar,
+  html.pl-sidebar-collapsed .VPLocalNav.has-sidebar {
+    padding-left: 0 !important;
+  }
+
+  html.pl-sidebar-collapsed .VPNavBar.has-sidebar {
+    background-color: var(--vp-nav-bg-color) !important;
+    border-bottom: 1px solid var(--vp-c-gutter);
+  }
+
+  html.pl-sidebar-collapsed .VPNavBar.has-sidebar .wrapper {
+    padding: 0 32px !important;
+  }
+
+  html.pl-sidebar-collapsed .VPNavBar.has-sidebar .container {
+    max-width: calc(var(--vp-layout-max-width) - 64px) !important;
+  }
+
+  html.pl-sidebar-collapsed .VPNavBar.has-sidebar .container > .title {
+    position: static !important;
+    width: auto !important;
+    padding: 0 !important;
+    background: transparent !important;
+  }
+
+  html.pl-sidebar-collapsed .VPNavBarTitle.has-sidebar .title {
+    width: auto !important;
+    border-bottom-color: transparent !important;
+    white-space: nowrap;
+  }
+
+  html.pl-sidebar-collapsed .VPNavBar.has-sidebar .container > .content {
+    padding-left: 32px !important;
+    padding-right: 0 !important;
+  }
+
+  html.pl-sidebar-collapsed .VPNavBar.has-sidebar .content-body {
+    background: transparent !important;
+  }
+
+  html.pl-sidebar-collapsed .VPNavBar.has-sidebar .divider {
+    display: none !important;
+  }
+
+  /* 收起后放宽正文区域，让宽表格与长代码块更舒展 */
+  html.pl-sidebar-collapsed .VPDoc .content-container {
+    max-width: 880px !important;
+  }
+}

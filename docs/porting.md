@@ -20,7 +20,7 @@
 | 类 / 接口 | 说明 |
 | --- | --- |
 | `PartyApi` | 队伍查询（`findParty`、`getParty`、`areInSameParty`、`getTelemetry`）、注册扩展提供者、挂载/摘除附属单位（`attachSubUnit`、`detachSubUnit`） |
-| `PartyColors` | `PartyColors.of(UUID)`：根据 UUID 生成与 HUD 一致的固定颜色（ARGB） |
+| `PartyColors` | `PartyColors.of(UUID)`：按玩家 UUID 算出的专属颜色（ARGB，与 PartyLink 标点/轮盘同色），不依赖 Minecraft |
 
 ### 队伍事件（`api.event`）
 
@@ -38,7 +38,7 @@
 | --- | --- |
 | `PartyView` | `partyId`, `leaderId`, `members` |
 | `PartyMemberView` | `playerId`, `lastKnownName`, `joinedOrder` |
-| `MemberTelemetryView` | `playerId`, `health`, `maxHealth`, `absorption`, `alive`, `food`, `armor`, `dimension`, `x`, `y`, `z` |
+| `MemberTelemetryView` | `playerId`, `health`, `maxHealth`, `absorption`, `alive`, `food`, `armor`, `dimension`, `x`, `y`, `z`（仅基础状态，不含扩展资源条与附属单位） |
 
 ### 遥测与扩展数据（`api.telemetry`）
 
@@ -49,9 +49,9 @@
 | `MemberResourceProvider` | 玩家扩展资源条提供者：`id()`、`displayOrder()`、`sample(ServerPlayer)` |
 | `MemberBadgeProvider` | 职业徽章提供者：`priority()`、`resolveBadgeSprite(ServerPlayer)` |
 | `MemberPortraitProvider` | 玩家自定义头像提供者：`priority()`、`resolvePortrait(ServerPlayer)` |
-| `SubUnitProvider` | 轮询式附属单位提供者：`sample(ServerPlayer)` |
+| `SubUnitProvider` | 每次同步时由 PartyLink 主动来询问的随从列表提供者：`sample(ServerPlayer)` |
 | `SubUnitSnapshot` | 附属单位单次快照，通过 `SubUnitSnapshot.builder(id, name, dimension)` 构建 |
-| `EntityAvatarRef` | `(entityId, entityType)`，用于客户端定位实体或超距回退 3D 头像 |
+| `EntityAvatarRef` | `(entityId, entityType)`，用于客户端自动截取实体正脸当默认头像（超距时按生物种类兜底） |
 | `EffectData` | `(id, amplifier, ticks, harmful)`，附属单位状态效果 |
 
 ### 客户端渲染（`api.client` — 仅限物理客户端）

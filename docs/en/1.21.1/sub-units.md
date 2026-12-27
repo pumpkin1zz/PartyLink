@@ -8,9 +8,9 @@ PartyLink does not hardcode any specific pet mod. Instead, it exposes an open **
 
 | Entry Point | Best For | Lifecycle & Portrait Behavior |
 | --- | --- | --- |
-| `PartyApi.attachSubUnit(server, owner, entity, sample)` | **Event-driven entity mounting** (summons, companions) | Holds a weak reference, **fills the 3D `EntityAvatarRef` automatically**, follows the entity across dimensions by `UUID`, and auto-detaches when removed from the world or when `sample` returns `null` |
-| `PartyApi.attachSubUnit(server, owner, unitId, supplier)` | **Logical or revivable companions** that may leave the world while waiting to revive | Stays mounted until `detachSubUnit`, `supplier` returning `null`, or `alive(false).revivable(false)` |
-| `PartyApi.registerSubUnitProvider(provider)` | **Polling a dynamic list** stored on the player | Called each sync tick via `sample(ServerPlayer owner)`; deduplicated by `UUID` (`attachSubUnit` wins on conflict) |
+| `PartyApi.attachSubUnit(server, owner, entity, sample)` | **Mount one entity manually** (when a summon spawns or a companion is bound) | Holds a weak reference, **fills the default mob portrait automatically**, follows the entity across dimensions by `UUID`, and auto-detaches when removed from the world or when `sample` returns `null` |
+| `PartyApi.attachSubUnit(server, owner, unitId, supplier)` | **Mount one logical / revivable companion** that may leave the world while waiting to revive | Stays mounted until `detachSubUnit`, `supplier` returning `null`, or `alive(false).revivable(false)` |
+| `PartyApi.registerSubUnitProvider(provider)` | **Skip manual mount/unmount** when your mod already tracks a list of each player's active companions | Register once at startup; PartyLink asks your callback for the player's current sub-units on every HUD sync. If the same `UUID` is also mounted via `attachSubUnit`, it is shown only once (`attachSubUnit` takes precedence) |
 
 ## 2. `SubUnitSnapshot.Builder` Fields
 
@@ -21,7 +21,7 @@ Create snapshots with `SubUnitSnapshot.builder(UUID id, String name, ResourceLoc
 | `.alive(boolean)` | `true` | Whether the unit is alive |
 | `.revivable(boolean)` | `false` | Whether to keep a dead row waiting for revival |
 | `.bar(ResourceBarData)` | Empty | Add built-in (`ResourceBarData.health/shield/hunger/armor`) or custom resource bars |
-| `.portrait(@Nullable ResourceLocation)` | `null` | Custom portrait ID (renderer or GUI sprite); **leave unset for an automatic 3D mob portrait** |
+| `.portrait(@Nullable ResourceLocation)` | `null` | Custom portrait ID (2D GUI sprite or `MemberPortraitRenderer`); **leave unset to automatically frame the mob's face** |
 | `.entityAvatar(EntityAvatarRef)` | `null` | Filled automatically for `Entity` mounts; set manually for `UUID` / `SubUnitProvider` mounts via `new EntityAvatarRef(entity.getId(), BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()))` |
 | `.badge(@Nullable ResourceLocation)` | `null` | Optional GUI sprite badge |
 | `.effect(EffectData)` | Empty | Status effects (up to 12; `ticks = -1` for infinite) |
@@ -37,7 +37,7 @@ Create snapshots with `SubUnitSnapshot.builder(UUID id, String name, ResourceLoc
 
 ## 4. Examples
 
-### Example A: Temporary Summon (Auto-Removes on Death + Auto 3D Portrait)
+### Example A: Temporary Summon (Auto-Removes on Death + Default Mob Portrait)
 
 ```java
 import com.pumpkin1zz.partylink.api.PartyApi;
@@ -115,8 +115,10 @@ public final class RevivablePetExample {
 }
 ```
 
-## 5. Out-of-Range 3D Portrait Fallback
+## 5. How Default Mob Portraits Work (and Out-of-Range Fallback)
 
-- When the entity is tracked on the client, PartyLink renders the live entity directly via `EntityAvatarRef.entityId()`.
-- When out of tracking range or in another dimension, PartyLink renders a lightweight preview instance from `EntityAvatarRef.entityType()`.
-- Sub-units automatically hide whenever their owner row is hidden by client config (such as `showSelf = false` or hidden offline members).
+Player skins always place the face at fixed pixels, so a 2D texture crop works for players — but wolves, iron golems, and custom modded mobs all have different UV layouts and models. When you leave `portrait` unset, PartyLink renders the mob's model facing forward and frames its head inside the portrait box (similar to inventory entity rendering), so **any modded mob works without drawing a 2D icon**. Pass `portrait(...)` whenever you prefer your own 2D sprite or custom renderer.
+
+- **In client tracking range**: PartyLink frames the live entity directly via `EntityAvatarRef.entityId()` (preserving armor, dye color, and appearance).
+- **Out of range or in another dimension**: PartyLink creates a lightweight preview instance from `EntityAvatarRef.entityType()` so the portrait never turns blank.
+- **Follows owner visibility**: Sub-units automatically hide whenever their owner row is hidden by client config (such as `showSelf = false` or hidden offline members).

@@ -25,13 +25,13 @@ features:
   - title: Unlimited Custom Resource Bars
     details: Anchor mana, stamina, or thirst bars above or below any existing bar. Draw them as solid bars, vanilla-style icon strips, or custom renderers — and even override built-in bars.
   - title: Open Sub-Unit HUD API
-    details: Display any entity or logical companion beneath its owner without requiring vanilla taming. Leave the portrait unset to render an automatic 3D mob portrait, with separate revivable and non-revivable death behavior.
-  - title: Graceful Client Fallback
-    details: If an addon mod is only present on the server, custom bars automatically fall back to solid bars and unset portraits fall back to sprites or 3D mob portraits without crashing.
+    details: Display any entity or logical companion beneath its owner without requiring vanilla taming. Leave the portrait unset to render an automatic mob face portrait, with separate revivable and non-revivable death behavior.
+  - title: Works Without Client Code
+    details: Register a resource bar or mount an entity on the server only, and PartyLink draws it automatically with a default solid bar and mob portrait. Add a client renderer only when you want custom visuals.
 ---
 
 ## In-Game Preview
 
-| Anchored Mana Strip + Sub-Units (3D & Sprite Portraits) | Client Order Override + Revivable Dead Row | Custom Portrait Renderer + Armor Bar Override |
+| Anchored Mana Strip + Sub-Units (Mob & Sprite Portraits) | Client Order Override + Revivable Dead Row | Custom Portrait Renderer + Armor Bar Override |
 | :---: | :---: | :---: |
 | ![Anchored custom bar and sub-units](/images/hud-anchored-and-units.png) | ![Client bar order override and revivable dead row](/images/hud-revivable-dead.png) | ![Custom portrait renderer and built-in armor override](/images/hud-custom-portrait-and-override.png) |

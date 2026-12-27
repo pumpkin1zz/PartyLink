@@ -20,7 +20,7 @@ Package names, method names, and runtime semantics are identical across both lin
 | Class / Interface | Purpose |
 | --- | --- |
 | `PartyApi` | Server queries (`findParty`, `getParty`, `areInSameParty`, `getTelemetry`), provider registration, and imperative sub-unit mounting (`attachSubUnit`, `detachSubUnit`) |
-| `PartyColors` | `PartyColors.of(UUID)` — deterministic player color (ARGB), zero Minecraft dependencies |
+| `PartyColors` | `PartyColors.of(UUID)` — deterministic player color (ARGB, matching PartyLink pings and marker wheel), zero Minecraft dependencies |
 
 ### Events (`api.event`)
 
@@ -38,7 +38,7 @@ Package names, method names, and runtime semantics are identical across both lin
 | --- | --- |
 | `PartyView` | `partyId`, `leaderId`, `members` |
 | `PartyMemberView` | `playerId`, `lastKnownName`, `joinedOrder` |
-| `MemberTelemetryView` | `playerId`, `health`, `maxHealth`, `absorption`, `alive`, `food`, `armor`, `dimension`, `x`, `y`, `z` |
+| `MemberTelemetryView` | `playerId`, `health`, `maxHealth`, `absorption`, `alive`, `food`, `armor`, `dimension`, `x`, `y`, `z` (base player vitals only; does not include custom resource bars or sub-units) |
 
 ### Telemetry & Providers (`api.telemetry`)
 
@@ -49,9 +49,9 @@ Package names, method names, and runtime semantics are identical across both lin
 | `MemberResourceProvider` | Player custom resource bar provider: `id()`, `displayOrder()`, `sample(ServerPlayer)` |
 | `MemberBadgeProvider` | Role/class badge provider: `priority()`, `resolveBadgeSprite(ServerPlayer)` |
 | `MemberPortraitProvider` | Player portrait provider: `priority()`, `resolvePortrait(ServerPlayer)` |
-| `SubUnitProvider` | Polling sub-unit provider: `sample(ServerPlayer)` |
+| `SubUnitProvider` | Pull-based sub-unit list provider queried on each HUD sync: `sample(ServerPlayer)` |
 | `SubUnitSnapshot` | Immutable snapshot created via `SubUnitSnapshot.builder(id, name, dimension)` |
-| `EntityAvatarRef` | `(entityId, entityType)` for live 3D entity rendering and out-of-range fallback |
+| `EntityAvatarRef` | `(entityId, entityType)` used to automatically frame the mob's face (with type-based fallback when out of range) |
 | `EffectData` | `(id, amplifier, ticks, harmful)` status effect entry for sub-units |
 
 ### Client Rendering (`api.client` — Physical Client Only)
