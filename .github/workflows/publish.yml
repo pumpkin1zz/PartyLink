@@ -1,0 +1,114 @@
+name: Publish Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_type:
+        description: Release channel (stable / beta / alpha)
+        required: true
+        default: stable
+        type: choice
+        options:
+          - stable
+          - beta
+          - alpha
+      publish_curseforge:
+        description: Publish to CurseForge
+        required: false
+        default: true
+        type: boolean
+      publish_modrinth:
+        description: Publish to Modrinth
+        required: false
+        default: true
+        type: boolean
+      publish_github:
+        description: Publish to GitHub Releases
+        required: false
+        default: true
+        type: boolean
+      dry_run:
+        description: Dry run only (validate & package without uploading)
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Setup JDK 25
+        uses: actions/setup-java@v4
+        with:
+          java-version: '25'
+          distribution: 'temurin'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Make Gradle wrapper executable
+        run: chmod +x ./gradlew
+
+      - name: Run tests and build release jar
+        run: ./gradlew test jar --no-configuration-cache
+
+      - name: Publish to selected platforms
+        env:
+          CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
+          CURSEFORGE_PROJECT_ID: ${{ vars.CURSEFORGE_PROJECT_ID || secrets.CURSEFORGE_PROJECT_ID }}
+          MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
+          MODRINTH_PROJECT_ID: ${{ vars.MODRINTH_PROJECT_ID || secrets.MODRINTH_PROJECT_ID }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TASKS=""
+          if [ "${{ inputs.publish_curseforge }}" = "true" ]; then
+            if [ "${{ inputs.dry_run }}" != "true" ]; then
+              if [ -z "$CURSEFORGE_TOKEN" ] || [ -z "$CURSEFORGE_PROJECT_ID" ]; then
+                echo "::error::Missing CURSEFORGE_TOKEN or CURSEFORGE_PROJECT_ID in GitHub repository Secrets/Variables."
+                exit 1
+              fi
+            else
+              export CURSEFORGE_TOKEN="${CURSEFORGE_TOKEN:-dry-run}"
+              export CURSEFORGE_PROJECT_ID="${CURSEFORGE_PROJECT_ID:-0}"
+            fi
+            TASKS="$TASKS publishCurseforge"
+          fi
+          if [ "${{ inputs.publish_modrinth }}" = "true" ]; then
+            if [ "${{ inputs.dry_run }}" != "true" ]; then
+              if [ -z "$MODRINTH_TOKEN" ] || [ -z "$MODRINTH_PROJECT_ID" ]; then
+                echo "::error::Missing MODRINTH_TOKEN or MODRINTH_PROJECT_ID in GitHub repository Secrets/Variables."
+                exit 1
+              fi
+            else
+              export MODRINTH_TOKEN="${MODRINTH_TOKEN:-dry-run}"
+              export MODRINTH_PROJECT_ID="${MODRINTH_PROJECT_ID:-dry-run}"
+            fi
+            TASKS="$TASKS publishModrinth"
+          fi
+          if [ "${{ inputs.publish_github }}" = "true" ]; then
+            TASKS="$TASKS publishGithub"
+          fi
+          if [ -z "$TASKS" ]; then
+            echo "::error::Select at least one target platform."
+            exit 1
+          fi
+          ./gradlew $TASKS \
+            -PreleaseType=${{ inputs.release_type }} \
+            -PpublishDryRun=${{ inputs.dry_run }} \
+            --no-configuration-cache
+
+      - name: Upload dry-run artifacts
+        if: ${{ inputs.dry_run }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: publish-dry-run-26.1.2
+          path: build/publishMods
